@@ -1,13 +1,6 @@
-// Đăng nhập Google qua Firebase. Phong bì 3D không phụ thuộc vào tệp này.
-const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
-const CONFIG = {
-  apiKey: 'AIzaSyAE4twf0HE6Sj1t9Wl_mMJUdRPVwRVFlb8',
-  authDomain: 'yourmail-9bba6.firebaseapp.com',
-  projectId: 'yourmail-9bba6',
-  storageBucket: 'yourmail-9bba6.firebasestorage.app',
-  messagingSenderId: '647430527595',
-  appId: '1:647430527595:web:3c17855d64b67378792f2e',
-};
+// Nút đăng nhập và bảng tài khoản. Phong bì 3D không phụ thuộc vào tệp này.
+import { connect, FLAG } from './firebase.js';
+
 const OFFLINE = 'Không kết nối được. Hãy kiểm tra mạng rồi thử lại.';
 const ERRORS = {
   'auth/popup-blocked': 'Trình duyệt đã chặn cửa sổ đăng nhập. Hãy cho phép cửa sổ bật lên rồi thử lại.',
@@ -17,6 +10,14 @@ const ERRORS = {
   'auth/cancelled-popup-request': '',
   'auth/user-cancelled': '',
 };
+let user = null, popup = async () => 'Phần đăng nhập đang tải. Hãy thử lại sau vài giây.';
+const watchers = [];
+export const onUser = f => { watchers.push(f); f(user); };
+export const token = () => user.getIdToken();
+// Trả về '' nếu đăng nhập xong, null nếu người dùng tự đóng, còn lại là câu báo lỗi.
+// Phải gọi ngay trong lúc bấm, nếu không Safari trên iPhone sẽ chặn popup.
+export const signIn = () => popup();
+
 const $ = id => document.getElementById(id);
 const signin = $('signin'), me = $('me'), card = $('account');
 
@@ -33,7 +34,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && !card.hidden) { tog
 addEventListener('pointerdown', e => { if (!card.hidden && !card.contains(e.target) && !me.contains(e.target)) toggle(false); });
 card.addEventListener('focusout', e => { if (e.relatedTarget && !card.contains(e.relatedTarget) && e.relatedTarget !== me) toggle(false); });
 
-const render = user => {
+const render = () => {
   const hadFocus = card.contains(document.activeElement) || document.activeElement === signin;
   toggle(false);
   signin.hidden = !!user; me.hidden = !user;
@@ -65,34 +66,41 @@ const register = async user => {
   }
 };
 
-if (/Zalo|FBAN|FBAV|FB_IAB|Messenger|Instagram|TikTok|musical_ly|Bytedance|\bLine\//i.test(navigator.userAgent)) {
-  // Google không cho đăng nhập trong trình duyệt nhúng của các ứng dụng này
-  signin.disabled = false;
-  signin.onclick = () => say('Hãy mở trang này bằng Safari hoặc Chrome để đăng nhập.');
-} else {
+signin.onclick = async () => { say(''); say(await signIn() || ''); };
+
+async function start() {
+  if (/Zalo|FBAN|FBAV|FB_IAB|Messenger|Instagram|TikTok|musical_ly|Bytedance|\bLine\//i.test(navigator.userAgent)) {
+    // Google không cho đăng nhập trong trình duyệt nhúng của các ứng dụng này
+    popup = async () => 'Hãy mở trang này bằng Safari hoặc Chrome để đăng nhập.';
+    signin.disabled = false;
+    return;
+  }
   try {
-    const [{ initializeApp }, A] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js')]);
-    const auth = A.getAuth(initializeApp(CONFIG)), google = new A.GoogleAuthProvider();
+    const { A, auth } = await connect(), google = new A.GoogleAuthProvider();
     auth.languageCode = 'vi';
     google.setCustomParameters({ prompt: 'select_account' });
-
-    // Gọi popup ngay trong lúc bấm, nếu không Safari trên iPhone sẽ chặn
-    signin.onclick = () => {
-      say('');
-      A.signInWithPopup(auth, google).catch(e => {
-        if (!Object.hasOwn(ERRORS, e.code)) console.error(e);
-        say(ERRORS[e.code] ?? 'Chưa đăng nhập được. Hãy thử lại.');
-      });
-    };
-    $('signout').onclick = () => A.signOut(auth).catch(e => { console.error(e); say('Chưa đăng xuất được. Hãy thử lại.'); });
-    A.onAuthStateChanged(auth, user => {
-      signin.disabled = false;
-      render(user);
-      if (user) register(user);
+    popup = () => A.signInWithPopup(auth, google).then(r => { change(r.user); return ''; }, e => {
+      if (Object.hasOwn(ERRORS, e.code)) return ERRORS[e.code] || null;
+      console.error(e);
+      return 'Chưa đăng nhập được. Hãy thử lại.';
     });
+    $('signout').onclick = () => A.signOut(auth).catch(e => { console.error(e); say('Chưa đăng xuất được. Hãy thử lại.'); });
+    let first = true;
+    const change = u => {
+      signin.disabled = false;
+      if (!first && u?.uid === user?.uid) return;
+      first = false; user = u;
+      // Trang đọc thư xem cờ này để biết có cần tải Firebase hay không
+      try { u ? localStorage.setItem(FLAG, '1') : localStorage.removeItem(FLAG); } catch {}
+      render();
+      for (const f of watchers) f(u);
+      if (u) register(u);
+    };
+    A.onAuthStateChanged(auth, change);
   } catch (e) {
     console.error(e);
+    popup = async () => 'Không tải được phần đăng nhập. Hãy kiểm tra mạng rồi tải lại trang.';
     signin.disabled = false;
-    signin.onclick = () => say('Không tải được phần đăng nhập. Hãy kiểm tra mạng rồi tải lại trang.');
   }
 }
+start();

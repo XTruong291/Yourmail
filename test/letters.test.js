@@ -1,0 +1,87 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { sign, setup } from './helpers.js';
+
+const LETTER = { to: 'Linh', from: 'Minh An', body: 'Mình nhớ bạn.\nVề nhé.', color: 'sen' };
+const A = await sign(), B = await sign({ sub: 'uid-2', email: 'b@example.com' });
+const send = async (s, o = {}, token = A) => s.call('POST', '/api/letters', { token, body: { ...LETTER, ...o } });
+const sent = async (s, ...a) => { const r = await send(s, ...a); assert.equal(r.status, 201); return r.json(); };
+const listOf = async (s, token = A) => (await (await s.call('GET', '/api/letters', { token })).json()).letters;
+
+test('gửi thư trả id ngẫu nhiên và link', async () => {
+  const s = setup(), a = await sent(s), b = await sent(s);
+  assert.match(a.id, /^[A-Za-z0-9_-]{22}$/); assert.notEqual(a.id, b.id);
+  assert.equal(a.link, 'https://x.test/t/' + a.id);
+  assert.equal(s.rows('letters')[0].body, LETTER.body);
+});
+test('gửi, xem danh sách, thu hồi đều cần đăng nhập', async () => {
+  const s = setup(), { id } = await sent(s);
+  for (const [m, p] of [['POST', '/api/letters'], ['GET', '/api/letters'], ['POST', `/api/letters/${id}/revoke`]])
+    assert.equal((await s.call(m, p, m === 'POST' ? { body: LETTER } : {})).status, 401);
+  assert.equal(s.rows('letters').length, 1);
+});
+test('phong bì chỉ có tên và màu, không đánh dấu đã mở', async () => {
+  const s = setup(), { id } = await sent(s), r = await s.call('GET', '/api/letters/' + id);
+  assert.equal(r.headers.get('Cache-Control'), 'no-store');
+  assert.deepEqual(await r.json(), { from: 'Minh An', to: 'Linh', color: 'sen' });
+  assert.equal(s.rows('letters')[0].opened_at, null);
+});
+test('danh sách chỉ có thư của mình, mới nhất trước, không có nội dung', async () => {
+  const s = setup(); await sent(s, { to: 'Một' }); await sent(s, { to: 'Hai' }); await sent(s, { to: 'Khác' }, B);
+  const l = await listOf(s);
+  assert.deepEqual(l.map(x => x.to), ['Hai', 'Một']);
+  assert.deepEqual(Object.keys(l[0]).sort(), ['created_at', 'id', 'link', 'opened_at', 'status', 'to']);
+});
+test('mở thư trả nội dung và chỉ ghi giờ mở lần đầu', async () => {
+  const s = setup(), { id } = await sent(s), open = o => s.call('POST', `/api/letters/${id}/open`, o);
+  assert.deepEqual(await (await open()).json(), { body: LETTER.body });
+  s.db.exec('UPDATE letters SET opened_at = 123');
+  assert.equal((await open()).status, 200); assert.equal((await open({ token: B })).status, 200);
+  assert.equal((await listOf(s))[0].opened_at, 123);
+});
+test('người viết tự mở không tính là đã mở; token hỏng coi như khách', async () => {
+  const s = setup(), { id } = await sent(s), open = token => s.call('POST', `/api/letters/${id}/open`, { token });
+  assert.deepEqual(await (await open(A)).json(), { body: LETTER.body });
+  assert.equal(s.rows('letters')[0].opened_at, null);
+  assert.equal((await open('a.b.c')).status, 200);
+  assert.ok(s.rows('letters')[0].opened_at);
+});
+test('chỉ chủ thư thu hồi được; thư thu hồi và thư không có trả 404 giống nhau', async () => {
+  const s = setup(), { id } = await sent(s), revoke = token => s.call('POST', `/api/letters/${id}/revoke`, { token });
+  assert.equal((await revoke(B)).status, 404); assert.equal(s.rows('letters')[0].status, 'sent');
+  assert.equal((await revoke(A)).status, 200);
+  const seen = [];
+  for (const x of [id, 'A'.repeat(22)]) for (const [m, p] of [['GET', ''], ['POST', '/open']]) {
+    const r = await s.call(m, `/api/letters/${x}${p}`);
+    seen.push(r.status + await r.text() + r.headers.get('Cache-Control'));
+  }
+  assert.deepEqual(new Set(seen), new Set(['404{"error":"not_found"}no-store']));
+  assert.equal(s.rows('letters')[0].opened_at, null);
+  assert.equal((await listOf(s))[0].status, 'revoked');
+});
+test('kiểm tra dữ liệu gửi lên', async () => {
+  const s = setup();
+  const cases = [{ body: '' }, { body: ' \n ' }, { body: 'a'.repeat(901) }, { body: 5 }, { to: 'a'.repeat(29) }, { from: 'a'.repeat(29) }, { to: null }, { color: 'do' }, { color: 'toString' }];
+  for (const c of cases) assert.equal((await send(s, c)).status, 400, JSON.stringify(c));
+  const raw = (body, headers) => s.call('POST', '/api/letters', { token: A, body, headers });
+  assert.equal((await raw('{hỏng')).status, 400); assert.equal((await raw('null')).status, 400);
+  assert.equal((await raw(JSON.stringify(LETTER), { 'Content-Type': 'text/plain' })).status, 415);
+  assert.equal((await raw(JSON.stringify({ ...LETTER, x: 'a'.repeat(20000) }))).status, 413);
+  assert.equal(s.rows('letters').length, 0);
+  assert.equal((await send(s, { body: 'ữ'.repeat(900), to: 'a'.repeat(28), from: '' })).status, 201);
+});
+test('tối đa 20 thư trong 24 giờ, kể cả gửi cùng lúc và thư đã thu hồi', async () => {
+  const s = setup();
+  const codes = (await Promise.all(Array.from({ length: 30 }, () => send(s)))).map(r => r.status);
+  assert.equal(codes.filter(c => c === 201).length, 20); assert.equal(codes.filter(c => c === 429).length, 10);
+  s.db.exec("UPDATE letters SET status = 'revoked'"); assert.equal((await send(s)).status, 429);
+  assert.equal((await send(s, {}, B)).status, 201);
+  s.db.exec('UPDATE letters SET created_at = created_at - 86400001'); assert.equal((await send(s)).status, 201);
+});
+test('trang /t/ lấy từ tệp tĩnh, có noindex và no-referrer', async () => {
+  const asked = [], s = setup({ ASSETS: { fetch: async r => { asked.push(new URL(r.url).pathname); return new Response('<html>', { headers: { 'Referrer-Policy': 'x' } }); } } });
+  const r = await s.call('GET', '/t/' + 'A'.repeat(22));
+  assert.equal(r.status, 200); assert.deepEqual(asked, ['/letter']);
+  assert.equal(r.headers.get('X-Robots-Tag'), 'noindex'); assert.equal(r.headers.get('Referrer-Policy'), 'no-referrer');
+  assert.equal(r.headers.get('X-Frame-Options'), 'DENY');
+});

@@ -1,0 +1,125 @@
+// Lấy link cho lá thư đang viết, và danh sách thư đã gửi
+import { onUser, signIn, token } from './auth.js';
+
+const $ = id => document.getElementById(id);
+const NOTE = 'Ai có link đều đọc được lá thư này.';
+const ERRORS = {
+  400: 'Lá thư chưa có nội dung hoặc quá dài.',
+  401: 'Phiên đăng nhập đã hết. Hãy đăng nhập lại.',
+  429: 'Bạn đã gửi 20 lá thư trong 24 giờ qua. Hãy thử lại sau.',
+};
+const FAIL = 'Chưa kết nối được. Hãy kiểm tra mạng rồi thử lại.';
+
+let user = null;
+async function api(path, body) {
+  let r;
+  try {
+    r = await fetch('/api/letters' + path, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { Authorization: 'Bearer ' + await token(), ...(body && { 'Content-Type': 'application/json' }) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch { throw new Error(FAIL); }
+  if (!r.ok) throw new Error(ERRORS[r.status] ?? 'Máy chủ đang bận. Hãy thử lại sau.');
+  return r.json();
+}
+async function copy(text, button) {
+  try { await navigator.clipboard.writeText(text); } catch { return false; }
+  button.textContent = 'Đã chép';
+  setTimeout(() => { button.textContent = 'Sao chép'; }, 2000);
+  return true;
+}
+
+// ---------- Lấy link ----------
+const get = $('get-link'), msg = $('send-msg');
+const idle = () => {
+  $('result').hidden = true; get.hidden = false;
+  msg.textContent = user ? NOTE : 'Cần đăng nhập Google để lấy link. Bản nháp vẫn được giữ trên máy này.';
+};
+// Trong lúc gửi thì khóa bản nháp, để link luôn đúng với thư đang thấy
+const lock = on => {
+  get.disabled = on; $('colors').inert = on;
+  for (const k of ['f-to', 'f-from', 'f-body']) $(k).readOnly = on;
+};
+addEventListener('draft', idle);
+
+get.onclick = async () => {
+  if (get.disabled) return;
+  if (!window.draft.body.trim()) { msg.textContent = 'Hãy viết vài dòng trước khi lấy link.'; $('f-body').focus(); return; }
+  const login = user ? null : signIn();
+  lock(true);
+  try {
+    if (login) {
+      const problem = await login;
+      if (problem !== '') { idle(); if (problem) msg.textContent = problem; return; }
+    }
+    msg.textContent = 'Đang tạo link…';
+    const { to, from, body, color } = window.draft;
+    const { link } = await api('', { to, from, body, color });
+    $('link').value = link;
+    get.hidden = true; $('result').hidden = false; msg.textContent = NOTE;
+    $('copy').focus(); $('result').scrollIntoView({ block: 'nearest' });
+  } catch (e) {
+    msg.textContent = e.message;
+  } finally { lock(false); }
+};
+$('copy').onclick = async () => {
+  if (await copy($('link').value, $('copy'))) return;
+  $('link').focus(); $('link').select();
+  msg.textContent = 'Trình duyệt không cho chép tự động. Hãy giữ vào link để chép.';
+};
+$('share').hidden = !navigator.share;
+$('share').onclick = () => navigator.share({ title: 'Bạn có một lá thư', url: $('link').value }).catch(() => {});
+
+// ---------- Thư đã gửi ----------
+const el = (tag, text, cls) => {
+  const e = document.createElement(tag);
+  if (text) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+};
+const time = ms => new Date(ms).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
+
+function item(l) {
+  const li = el('li'), when = el('p', '', 'when'), row = el('div', '', 'row');
+  li.append(el('p', 'Gửi ' + (l.to || 'bạn'), 'who'), when, row);
+  const draw = asking => {
+    const state = l.status === 'revoked' ? 'Đã thu hồi' : l.opened_at ? 'Đã mở ' + time(l.opened_at) : 'Chưa mở';
+    when.textContent = asking ? 'Thu hồi thư này? Link sẽ không mở được nữa.' : `Tạo ${time(l.created_at)}. ${state}.`;
+    row.replaceChildren();
+    if (l.status === 'revoked') return;
+    if (asking) {
+      const yes = el('button', 'Thu hồi'), no = el('button', 'Giữ lại', 'line');
+      no.onclick = () => { draw(); row.lastChild.focus(); };
+      yes.onclick = async () => {
+        yes.disabled = no.disabled = true;
+        try { await api(`/${l.id}/revoke`, null); l.status = 'revoked'; draw(); $('sent-close').focus(); }
+        catch (e) { draw(); $('sent-msg').textContent = e.message; }
+      };
+      row.append(yes, no); no.focus();
+    } else {
+      const c = el('button', 'Sao chép'), r = el('button', 'Thu hồi', 'line');
+      c.onclick = async () => { if (!await copy(l.link, c)) $('sent-msg').textContent = 'Trình duyệt không cho chép. Link: ' + l.link; };
+      r.onclick = () => draw(true);
+      row.append(c, r);
+    }
+  };
+  draw();
+  return li;
+}
+$('show-sent').onclick = async () => {
+  $('sent-list').replaceChildren(); $('sent-msg').textContent = 'Đang tải…';
+  $('sent').showModal();
+  try {
+    const { letters } = await api('');
+    $('sent-msg').textContent = letters.length ? '' : 'Bạn chưa gửi lá thư nào.';
+    $('sent-list').replaceChildren(...letters.map(item));
+  } catch (e) { $('sent-msg').textContent = e.message; }
+};
+$('sent-close').onclick = () => $('sent').close();
+
+onUser(u => {
+  user = u;
+  if (!u && $('sent').open) $('sent').close();
+  if ($('result').hidden && !get.disabled) idle();
+});

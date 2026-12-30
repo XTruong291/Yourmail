@@ -1,0 +1,339 @@
+{
+// ---------- Cảnh 3D ----------
+// state: {to, from, body, color}. unlock (chỉ ở trang đọc): lấy nội dung thư trước khi bóc,
+// trả true nếu được phép bóc.
+function startScene(state, unlock) {
+  const $ = id => document.getElementById(id);
+  const T = window.THREE;
+  if (!T) return null;
+  const canvas = $('scene');
+  const gl = new T.WebGLRenderer({ canvas, antialias: true });
+  gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFSoftShadowMap;
+  let dpr = Math.min(devicePixelRatio || 1, 2);
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+  const W = 4.4, H = 3, LW = 4.1, LH = 5.8, PH = LH / 3;
+  const { PI, sin, cos, min, max, abs } = Math;
+  const clamp = (x, a = 0, b = 1) => min(b, max(a, x));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const ease = t => t * t * (3 - 2 * t);
+  const out = t => 1 - (1 - t) ** 3;
+
+  const scene = new T.Scene();
+  const cam = new T.PerspectiveCamera(30, 1, 2, 80);
+  scene.add(new T.HemisphereLight('#ffffff', '#f3dfc4', 1.8));
+  const sun = new T.DirectionalLight('#fffaf0', 1.85);
+  sun.position.set(-4, 6, 11); sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 7, bottom: -7, near: 1, far: 30 });
+  sun.shadow.bias = -.0006; sun.shadow.normalBias = .02; sun.shadow.radius = 5;
+  scene.add(sun);
+
+  const aniso = min(8, gl.capabilities.getMaxAnisotropy());
+  const tex = (c, srgb = true) => {
+    const t = new T.CanvasTexture(c);
+    if (srgb) t.colorSpace = T.SRGBColorSpace;
+    t.anisotropy = aniso;
+    return t;
+  };
+  const repeat = (t, n = 1) => { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(n, n); return t; };
+
+  // Tường và bóng lá
+  const wall = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: tex(Paper.wall()) }));
+  const shade = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShadowMaterial({ color: '#7a3f05', opacity: .42 }));
+  shade.receiveShadow = true;
+  const leaf = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: tex(Paper.leaves()), transparent: true, opacity: .26, depthWrite: false }));
+  wall.position.z = -3.2; leaf.position.z = -3.15; shade.position.z = -3.1;
+  scene.add(wall, leaf, shade);
+
+  // Vật liệu
+  const grain = repeat(tex(Paper.noise(), false), .9);
+  const paper = o => new T.MeshStandardMaterial({ roughness: .92, bumpMap: grain, bumpScale: .5, ...o });
+  const envMat = paper({}), envSide = paper({}), flapOut = paper({ side: T.BackSide }), flapIn = paper({});
+  const liner = paper({}), frontMat = paper({ bumpMap: null });
+  const sheetMat = paper({ bumpMap: null }), sheetBack = paper({ color: '#fffdf6', side: T.BackSide });
+  const wax = new T.MeshPhysicalMaterial({ color: '#b81f16', roughness: .38, clearcoat: .35, clearcoatRoughness: .35 });
+  const emboss = tex(Paper.seal(), false); emboss.repeat.set(1.02, 1.02); emboss.offset.set(.5, .5);
+  wax.bumpMap = emboss; wax.bumpScale = 6;
+
+  const mesh = (g, m, parent, cast = true) => {
+    const o = new T.Mesh(g, m); o.castShadow = cast; o.receiveShadow = true; parent.add(o); return o;
+  };
+  const root = new T.Group(), env = new T.Group(); scene.add(root); root.add(env);
+
+  // Mặt trước (có địa chỉ), quay về -z
+  const F = -.07, B = .07;
+  mesh(new T.PlaneGeometry(W, H).rotateY(PI), frontMat, env).position.z = F;
+  mesh(new T.PlaneGeometry(W, H), envMat, env).position.z = F;
+  const worldUV = (g, s) => {
+    const p = g.attributes.position, u = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) u.setXY(i, p.getX(i) / s, p.getY(i) / s);
+    return g;
+  };
+  mesh(worldUV(new T.PlaneGeometry(W - .24, H - .12), .62), liner, env, false).position.z = F + .006;
+  for (const x of [-1, 1]) mesh(new T.BoxGeometry(.014, H, B - F), envSide, env).position.x = x * (W / 2 - .007);
+  mesh(new T.BoxGeometry(W, .014, B - F), envSide, env).position.y = -H / 2 + .007;
+
+  // Ba nắp dán ở mặt sau, đỉnh bo tròn
+  const pocket = (a, b, tip, z, mat) => {
+    const s = new T.Shape(), n = .9, q = p => [lerp(p[0], tip[0], n), lerp(p[1], tip[1], n)];
+    s.moveTo(...a); s.lineTo(...b); s.lineTo(...q(b)); s.quadraticCurveTo(...tip, ...q(a)); s.lineTo(...a);
+    const g = new T.ExtrudeGeometry(s, { depth: .008, bevelEnabled: true, bevelThickness: .003, bevelSize: .003, bevelSegments: 1 });
+    mesh(g, mat, env).position.z = z;
+  };
+  const w = W / 2, h = H / 2;
+  pocket([-w, h], [-w, -h], [.12, -.02], B - .016, envSide);
+  pocket([w, -h], [w, h], [-.12, -.02], B - .008, envSide);
+  pocket([-w, -h], [w, -h], [0, .16], B, envMat);
+
+  // Nắp trên: dải giấy uốn cong, tích phân góc theo chiều dài
+  const R = .088, FL = PI * R + H / 2 + .36, N = 40, COLS = 14, FINE = 90;
+  const path = Array.from({ length: FINE + 1 }, () => [0, 0, 0]);
+  const at = s => {
+    const f = clamp(s / FL) * FINE, i = min(FINE - 1, f | 0), t = f - i, a = path[i], b = path[i + 1];
+    return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+  };
+  const bend = t => {
+    let y = h, z = F;
+    for (let i = 0; i <= FINE; i++) {
+      const s = i / FINE, closed = min(PI, s * FL / R), open = -.04 - .16 * s;
+      const k = ease(clamp(t * 1.55 - .55 * s));
+      const a = lerp(closed, open, k);
+      path[i][0] = y; path[i][1] = z; path[i][2] = a;
+      y += cos(a) * FL / FINE; z += sin(a) * FL / FINE;
+    }
+  };
+  const rowS = j => j <= 8 ? PI * R * j / 8 : lerp(PI * R, FL, 1 - (1 - (j - 8) / (N - 8)) ** 1.5);
+  const strip = (inset, lift, uvs) => {
+    const g = new T.PlaneGeometry(1, 1, COLS, N), p = g.attributes.position, u = g.attributes.uv;
+    const len = FL - inset * 2.1;
+    const upd = () => {
+      for (let j = 0, i = 0; j <= N; j++) {
+        const s = rowS(j) * len / FL, x = clamp((FL - rowS(j)) / (FL - PI * R)), hw = (w - inset) * (.9 * x + .1 * Math.sqrt(x)), [y, z, a] = at(s);
+        for (let c = 0; c <= COLS; c++, i++) {
+          const X = (c / COLS * 2 - 1) * hw;
+          p.setXYZ(i, X, y - sin(a) * lift, z + cos(a) * lift);
+          u.setXY(i, X / uvs, s / uvs);
+        }
+      }
+      p.needsUpdate = true; g.computeVertexNormals();
+    };
+    // Hàng 0 ở bản lề và đi lên, nên đảo thứ tự tam giác để mặt trong là mặt trước
+    const ix = g.index; for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i); ix.setX(i, ix.getX(i + 1)); ix.setX(i + 1, a); }
+    return { g, upd };
+  };
+  const outer = strip(0, 0, 1), inner = strip(.13, .007, .62);
+  for (const m of [mesh(outer.g, flapOut, env), mesh(outer.g, flapIn, env, false), mesh(inner.g, liner, env, false)]) m.frustumCulled = false;
+
+  // Dấu sáp: một bản nguyên, hai nửa để vỡ, vài mảnh vụn
+  const SR = .43, SY = -.16, rim = a => SR * (1 + .045 * sin(3 * a + .6) + .035 * sin(5 * a + 2));
+  const jag = [[-.72, .05], [-.45, -.05], [-.2, .06], [.08, -.04], [.35, .07], [.68, -.03]];
+  const waxGeo = part => {
+    const pts = [], full = part === 0, a0 = part < 0 ? PI : 0, a1 = full ? 2 * PI : a0 + PI;
+    for (let i = 0; i <= (full ? 63 : 32); i++) { const a = lerp(a0, a1, i / (full ? 64 : 32)); pts.push(new T.Vector2(rim(a) * cos(a), rim(a) * sin(a))); }
+    if (!full) for (const [x, y] of part > 0 ? jag : [...jag].reverse()) pts.push(new T.Vector2(x * SR, y * SR));
+    return new T.ExtrudeGeometry(new T.Shape(pts), { depth: .035, bevelEnabled: true, bevelThickness: .035, bevelSize: full ? .04 : .012, bevelSegments: full ? 5 : 2, curveSegments: 4 }).translate(0, 0, .035);
+  };
+  const seal = new T.Group(); env.add(seal);
+  const whole = mesh(waxGeo(0), wax, seal), upper = mesh(waxGeo(1), wax, seal), lower = mesh(waxGeo(-1), wax, env);
+  const bits = Array.from({ length: 9 }, (_, i) => {
+    const m = mesh(new T.TetrahedronGeometry(.03 + (i % 3) * .014), wax, env);
+    m.userData = { x: (i / 8 - .5) * .7, vx: (i / 8 - .5) * 1.7, vy: .7 + (i * 7 % 5) * .22, r: 3 + i };
+    return m;
+  });
+  const hit = new T.Mesh(new T.CircleGeometry(.62, 20), new T.MeshBasicMaterial({ visible: false })); seal.add(hit); hit.position.z = .08;
+
+  // Lá thư gấp ba
+  const sheet = new T.Group(); root.add(sheet);
+  const slice = (n, dy) => {
+    const g = new T.PlaneGeometry(LW, PH, 1, 1), u = g.attributes.uv;
+    for (let i = 0; i < 4; i++) u.setY(i, (u.getY(i) + n) / 3);
+    return g.translate(0, dy, 0);
+  };
+  const hingeT = new T.Group(), hingeB = new T.Group(); sheet.add(hingeT, hingeB);
+  hingeT.position.y = PH / 2; hingeB.position.y = -PH / 2;
+  const leafs = [];
+  for (const [g, parent] of [[slice(1, 0), sheet], [slice(2, PH / 2), hingeT], [slice(0, -PH / 2), hingeB]]) leafs.push(mesh(g, sheetMat, parent), mesh(g, sheetBack, parent, false));
+
+  // ---------- Vẽ lại giấy ----------
+  const swap = (m, c, wrapIt) => { m.map?.dispose(); m.map = wrapIt ? repeat(tex(c)) : tex(c); m.needsUpdate = true; };
+  let stale = 0;
+  const repaint = () => {
+    clearTimeout(stale);
+    stale = setTimeout(() => {
+      const c = Paper.COLORS[state.color];
+      envMat.color.set(c.env); flapOut.color.set(c.env); flapIn.color.set(c.env);
+      envSide.color.set(c.env).multiplyScalar(.86);
+      swap(liner, Paper.tile(c.tile), true); swap(frontMat, Paper.front(state)); swap(sheetMat, Paper.letter(state));
+      dirty = true;
+    }, 60);
+  };
+
+  // ---------- Dáng của cả cảnh theo một biến P ----------
+  // 0 mặt trước · 1 mặt sau · 2 sáp vỡ · 3 nắp mở · 4 thư ra khỏi bì · 5 thư mở phẳng
+  let P = 0, goal = 0, yaw = 0, pitch = 0, vYaw = 0, drag = null, dirty = true, clock = 0;
+  const DUR = [1.1, .75, 1.25, 1.1, 1.7];
+  const FRAMES = [[5.1, 3.7, 0], [5.1, 3.7, 0], [5.1, 3.7, 0], [5, 5.4, .95], [5, 5.6, 1.1], [4.3, 6.05, 0]];
+  const baseYaw = p => PI * (1 - ease(clamp(p)));
+
+  const pose = () => {
+    const crack = clamp(P - 1), flap = clamp(P - 2), rise = ease(clamp(P - 3)), u = clamp(P - 4);
+    const idle = calm.matches || drag ? 0 : 1, rest = 1 - ease(clamp(P - 1));
+    root.rotation.y = baseYaw(P) + yaw + rest * (-.3 * (1 - ease(clamp(P))) + .16 * ease(clamp(P)) + idle * .05 * sin(clock * .8));
+    root.rotation.x = pitch + rest * -.06;
+    root.rotation.z = rest * -.035;
+    root.position.y = rest * idle * .05 * sin(clock * 1.1);
+
+    bend(flap); outer.upd(); inner.upd();
+    const sS = PI * R + (h - SY), [sy, sz, sa] = at(sS);
+    seal.position.set(0, sy + sin(sa) * .004, sz - cos(sa) * .004); seal.rotation.x = sa + PI;
+    const broken = crack > .3, k = clamp((crack - .3) / .7), t = k * .75;
+    whole.visible = !broken; upper.visible = broken;
+    // rung nhẹ trước khi vỡ
+    whole.rotation.z = broken ? 0 : sin(crack * 90) * .05 * clamp(crack * 5);
+    whole.scale.setScalar(1 + (broken ? 0 : crack * .12));
+    lower.visible = broken && k < 1;
+    lower.position.set(.25 * t, SY - .2 * t - 9 * t * t, .108 + 1.5 * t); lower.rotation.set(-2.4 * t, .8 * t, -1.6 * t);
+    for (const b of bits) {
+      const d = b.userData; b.visible = lower.visible;
+      b.position.set(d.x + d.vx * t, SY + d.vy * t - 6 * t * t, .16 + 2 * t); b.rotation.set(d.r * t, d.r * 2 * t, 0);
+    }
+
+    // phong bì lùi xuống khi thư tiến ra
+    const away = ease(clamp(u * 1.5));
+    env.position.set(0, -4.4 * away, -1.6 * away); env.rotation.x = -.35 * away;
+    const come = ease(clamp(u * 1.25));
+    sheet.position.set(0, lerp(lerp(-.46, 2.62, rise), 0, come), lerp(-.03, 1.1, come));
+    sheet.rotation.x = -.12 * sin(PI * come);
+    const oT = ease(clamp((u - .3) / .6)), oB = ease(clamp((u - .45) / .55));
+    hingeT.rotation.x = lerp(PI * .991, .045, oT);
+    hingeB.rotation.x = -lerp(PI * .994, .045, oB);
+
+    // máy quay
+    const i = min(4, P | 0), q = ease(P - i), [fw, fh, cy] = FRAMES[i].map((v, n) => lerp(v, FRAMES[i + 1][n], q));
+    const vw = max(120, view.w - inset.r), vh = max(120, view.h - inset.t - inset.b), tan = Math.tan(cam.fov * PI / 360);
+    const unit = max(fw / vw, fh / vh), dist = unit * view.h / (2 * tan) + sheet.position.z * come;
+    cam.position.set(inset.r / 2 * unit, cy + (inset.t - inset.b) / 2 * unit, dist);
+    const ws = (dist + 3.2) * 2 * tan * 1.02, wx = ws * cam.aspect;
+    for (const m of [wall, shade, leaf]) { m.position.x = cam.position.x; m.position.y = cam.position.y; }
+    wall.scale.set(wx, ws, 1); shade.scale.set(wx, ws, 1);
+    const ls = min(ws, max(wx, ws * .6)) * .95;
+    leaf.scale.set(ls, ls, 1); leaf.position.x += wx / 2 - ls * .46; leaf.position.y += ws / 2 - ls * .46;
+    leaf.rotation.z = calm.matches ? 0 : .018 * sin(clock * .6);
+  };
+
+  // ---------- Kích thước ----------
+  const view = { w: 1, h: 1 }, inset = { t: 70, b: 120, r: 0 }, want = { ...inset };
+  const layout = () => {
+    const p = $('panel'), open = !!p && !p.hidden, side = innerWidth > 720;
+    // trên điện thoại, khi bảng viết thư mở thì cảnh 3D chỉ chiếm phần màn hình phía trên
+    view.w = innerWidth; view.h = innerHeight - (open && !side ? p.offsetHeight : 0);
+    canvas.style.height = view.h + 'px';
+    want.t = open && !side ? 64 : 76;
+    want.r = open && side ? p.offsetWidth : 0;
+    want.b = open ? (side ? 30 : 14) : $('dock').offsetHeight + 14;
+    gl.setPixelRatio(dpr); gl.setSize(view.w, view.h, false);
+    cam.aspect = view.w / view.h; cam.updateProjectionMatrix(); dirty = true;
+  };
+  addEventListener('resize', layout);
+
+  // ---------- Các bước ----------
+  const STEP = {
+    0: ['Kéo để xoay phong bì, hoặc lật mặt sau để mở.', 'Lật phong bì', 1],
+    1: ['Chạm vào dấu sáp để bóc thư.', 'Bóc dấu sáp', 3],
+    3: ['Vuốt lên để rút lá thư.', 'Rút thư ra', 5],
+    5: ['', 'Gấp thư lại', 0],
+  };
+  const label = () => {
+    const s = STEP[goal] || STEP[1];
+    $('hint').textContent = s[0]; $('hint').hidden = !s[0]; $('next').textContent = s[1]; $('next').disabled = false;
+    $('read').hidden = goal !== 5;
+    want.b = !$('panel') || $('panel').hidden ? $('dock').offsetHeight + 14 : want.b;
+  };
+  const go = async n => {
+    if (n > 1 && unlock && !(await unlock())) return;
+    goal = n; label(); if (calm.matches) P = n; dirty = true;
+  };
+  $('next').onclick = () => go((STEP[goal] || STEP[1])[2]);
+
+  // ---------- Kéo, chạm, vuốt ----------
+  const ray = new T.Raycaster(), pt = new T.Vector2();
+  const facingBack = () => cos(root.rotation.y) > 0;
+  const pick = e => {
+    pt.set(e.clientX / view.w * 2 - 1, 1 - e.clientY / view.h * 2); ray.setFromCamera(pt, cam);
+    if (P >= 4) return ray.intersectObjects(leafs).length ? 'letter' : '';
+    if (facingBack() && P < 1.1 && ray.intersectObject(hit).length) return 'seal';
+    return ray.intersectObject(env, true).length || ray.intersectObjects(leafs).length ? 'env' : '';
+  };
+  // Dừng ở mặt nào thì coi như đang ở bước của mặt đó
+  const settle = () => {
+    if (P > 1 || goal > 1) return;
+    const total = baseYaw(P) + yaw, back = cos(total) > 0;
+    P = goal = back ? 1 : 0; yaw = total - baseYaw(P); yaw = Math.atan2(sin(yaw), cos(yaw)); label();
+  };
+  canvas.addEventListener('pointerdown', e => {
+    if (drag) return;
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, moved: false, pull: goal === 3 && P >= 3 };
+    vYaw = 0;
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+    if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 8) drag.moved = true;
+    if (!drag.moved) return;
+    if (drag.pull) P = 3 + clamp((drag.y0 - e.clientY) / (view.h * .32));
+    else pitch = clamp(pitch + dy * .004, -.5, .5);
+    const f = P > 1 ? .003 : .009;
+    yaw += dx * f; vYaw = dx * f * 60;
+    if (P > 1) yaw = clamp(yaw, -.55, .55);
+    dirty = true;
+  });
+  const drop = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag; drag = null;
+    if (d.moved) {
+      if (d.pull) go(P > 3.28 ? 5 : 3);
+      else if (P <= 1 && goal <= 1) { yaw += clamp(vYaw * .16, -.6, .6); settle(); }
+    } else if (e.type === 'pointerup') {
+      settle();
+      const what = pick(e);
+      if (what === 'seal') go(3);
+      else if (what === 'env' && goal === 0) go(1);
+      else if (what === 'env' && goal === 3) go(5);
+    }
+  };
+  canvas.addEventListener('pointerup', drop); canvas.addEventListener('pointercancel', drop);
+
+  // ---------- Vòng lặp ----------
+  let last = 0, slow = 0;
+  const tick = now => {
+    requestAnimationFrame(tick);
+    const raw = (now - last) / 1000; last = now;
+    const dt = min(raw, .05); clock += dt;
+    // máy yếu thì giảm độ phân giải
+    slow = clamp(slow + (raw > .026 ? 1 : -.5), 0, 45);
+    if (slow >= 45 && dpr > 1) { dpr = max(1, dpr - .5); slow = 0; layout(); }
+
+    let moving = !!drag;
+    if (!(drag?.pull && drag.moved) && P !== goal) {
+      const back = goal < P, seg = back ? Math.ceil(P) - 1 : P | 0;
+      const v = dt / DUR[clamp(seg, 0, 4)] * (back ? 1.9 : 1);
+      P = back ? max(goal, P - v) : min(goal, P + v); moving = true;
+    }
+    if (!drag && (abs(yaw) + abs(pitch) > .0005)) { const k = Math.exp(-dt * 4.5); yaw *= k; pitch *= k; moving = true; }
+    for (const k in want) if (abs(want[k] - inset[k]) > .3) { inset[k] = calm.matches ? want[k] : lerp(inset[k], want[k], 1 - Math.exp(-dt * 7)); moving = true; }
+    // khi thư đã mở phẳng và không ai chạm thì không vẽ lại, đỡ tốn pin
+    if (moving || dirty || (!calm.matches && P < 5)) { dirty = false; pose(); gl.render(scene, cam); }
+  };
+
+  layout(); Object.assign(inset, want); repaint();
+  const fonts = document.fonts
+    ? Promise.all([document.fonts.load(`400 40px ${Paper.HAND}`, 'Gửi ạếữ'), document.fonts.load(`600 30px ${Paper.SANS}`, 'Người'), document.fonts.load(`700 30px ${Paper.SANS}`, 'ữ')]).catch(() => {})
+    : Promise.resolve();
+  fonts.then(repaint);
+  label(); layout(); requestAnimationFrame(tick);
+  return { go, repaint, layout, get p() { return P; } };
+}
+window.startScene = startScene;
+}
