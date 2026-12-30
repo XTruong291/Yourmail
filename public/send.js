@@ -53,8 +53,9 @@ get.onclick = async () => {
       if (problem !== '') { idle(); if (problem) msg.textContent = problem; return; }
     }
     msg.textContent = 'Đang tạo link…';
-    const { to, from, body, color, paper, paperColor, scene } = window.draft;
-    const { link } = await api('', { to, from, body, color, style: { paper, paperColor, scene } });
+    const { to, from, body, color, ...rest } = window.draft;
+    const style = Object.fromEntries(Object.keys(Paper.STYLE).map(k => [k, rest[k]]));
+    const { link } = await api('', { to, from, body, color, style });
     $('link').value = link;
     get.hidden = true; $('result').hidden = false; msg.textContent = NOTE;
     $('copy').focus(); $('result').scrollIntoView({ block: 'nearest' });

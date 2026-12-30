@@ -1,11 +1,16 @@
 // Lưu, đọc và thu hồi thư. Không ghi nội dung hay id thư vào log.
 // Khớp với các bảng trong public/paper.js, có test kiểm tra
-export const COLORS = ['cham', 'sen', 'nga'];
+export const COLORS = ['cham', 'sen', 'nga', 'do', 'luc', 'oai', 'kraft', 'den'];
 // Thư không có kiểu, hoặc thiếu khóa nào, thì trang web dùng giao diện mặc định cho khóa đó
 export const STYLE = {
   paper: ['gach', 'tron', 'ke', 'oly', 'cu', 'hoa'],
   paperColor: ['kem', 'trang', 'hong', 'xanh', 'vang'],
   scene: ['tuong', 'dem', 'bien', 'kraft', 'dao', 'phan', 'troi', 'la', 'dem-tron'],
+  ink: ['xanh', 'den', 'reu', 'man', 'tia', 'nau'],
+  stamp: ['thuyen', 'sen', 'den', 'non', 'dao', 'tet', 'tim', 'banh', 'meo'],
+  sealColor: ['do', 'vang', 'hong', 'luc', 'cham', 'den'],
+  sealMark: ['hoa', 'tim', 'sao', 'trang', 'chu'],
+  deco: ['khong', 'tim', 'sao', 'sen', 'tet', 'tiec'],
 };
 const MAX_NAME = 28, MAX_BODY = 900, MAX_BYTES = 16 * 1024;
 const PER_DAY = 20, DAY = 24 * 60 * 60 * 1000;

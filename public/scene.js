@@ -10,7 +10,7 @@ function dressPage(state) {
 }
 window.dressPage = dressPage;
 
-// state: {to, from, body, color, paper, paperColor, scene}. unlock (chỉ ở trang đọc): lấy nội dung thư trước khi bóc,
+// state: {to, from, body, color} và các khóa của Paper.STYLE. unlock (chỉ ở trang đọc): lấy nội dung thư trước khi bóc,
 // trả true nếu được phép bóc.
 function startScene(state, unlock) {
   const $ = id => document.getElementById(id);
@@ -62,9 +62,17 @@ function startScene(state, unlock) {
   const envMat = paper({}), envSide = paper({}), flapOut = paper({ side: T.BackSide }), flapIn = paper({});
   const liner = paper({}), frontMat = paper({ bumpMap: null });
   const sheetMat = paper({ bumpMap: null }), sheetBack = paper({ color: '#fffdf6', side: T.BackSide });
-  const wax = new T.MeshPhysicalMaterial({ color: '#b81f16', roughness: .38, clearcoat: .35, clearcoatRoughness: .35 });
-  const emboss = tex(Paper.seal(), false); emboss.repeat.set(1.02, 1.02); emboss.offset.set(.5, .5);
-  wax.bumpMap = emboss; wax.bumpScale = 6;
+  const wax = new T.MeshPhysicalMaterial({ roughness: .38, clearcoat: .35, clearcoatRoughness: .35 });
+  wax.bumpScale = 6;
+  let pressed = '';
+  const press = () => {
+    wax.color.set(Paper.STYLE.sealColor[state.sealColor].base);
+    const key = state.sealMark + (state.sealMark === 'chu' ? Paper.initial(state.from) : '');
+    if (pressed === key) return;
+    pressed = key; wax.bumpMap?.dispose();
+    wax.bumpMap = tex(Paper.seal(state.sealMark, state.from), false); wax.bumpMap.repeat.set(1.02, 1.02); wax.bumpMap.offset.set(.5, .5);
+  };
+  press();
 
   const mesh = (g, m, parent, cast = true) => {
     const o = new T.Mesh(g, m); o.castShadow = cast; o.receiveShadow = true; parent.add(o); return o;
@@ -177,6 +185,13 @@ function startScene(state, unlock) {
     shade.material.color.set(col); shade.material.opacity = dark; leaf.visible = kind === 'tuong';
   };
   const swap = (m, c, wrapIt) => { m.map?.dispose(); m.map = wrapIt ? repeat(tex(c)) : tex(c); m.needsUpdate = true; };
+  // Chỉ vẽ lại mặt giấy khi thứ in trên nó đổi. Trả về true nếu vừa vẽ.
+  const printed = new Map();
+  const print = (m, parts, draw, wrapIt) => {
+    const key = JSON.stringify(parts);
+    if (printed.get(m) === key) return false;
+    printed.set(m, key); swap(m, draw(), wrapIt); return true;
+  };
   let stale = 0;
   // Khi phóng to thì vẽ lại mặt giấy đang xem ở độ phân giải cao, về cỡ thường thì trả lại bộ nhớ
   const FINE_K = min(1.6, gl.capabilities.maxTextureSize / 1980);
@@ -196,9 +211,12 @@ function startScene(state, unlock) {
       const c = Paper.COLORS[state.color];
       envMat.color.set(c.env); flapOut.color.set(c.env); flapIn.color.set(c.env);
       envSide.color.set(c.env).multiplyScalar(.86);
-      swap(liner, Paper.tile(c.tile), true); swap(frontMat, Paper.front(state)); swap(sheetMat, Paper.letter(state));
-      sheetBack.color.set(Paper.STYLE.paperColor[state.paperColor].base); hang();
-      crisp = ''; dirty = true;
+      const { to, from, body, color, paper, paperColor, ink, deco, stamp } = state;
+      print(liner, [color], () => Paper.tile(c.tile), true);
+      if (print(frontMat, [to, from, color, stamp], () => Paper.front(state)) && crisp === 'front') crisp = '';
+      if (print(sheetMat, [to, from, body, paper, paperColor, ink, deco, paper === 'gach' && color], () => Paper.letter(state)) && crisp === 'letter') crisp = '';
+      sheetBack.color.set(Paper.STYLE.paperColor[state.paperColor].base); hang(); press();
+      dirty = true;
     }, 60);
   };
 
@@ -336,9 +354,11 @@ function startScene(state, unlock) {
     want.b = !$('panel') || $('panel').hidden ? $('dock').offsetHeight + 14 : want.b;
     keep(aim); dirty = true;
   };
-  const go = async n => {
+  // jump: tới thẳng gần mặt cần xem, không diễn lại cả quá trình mở thư
+  const go = async (n, jump) => {
     if (n !== goal) unzoom();
     if (n > 1 && unlock && !(await unlock())) return;
+    if (jump && abs(n - P) > 1) P = n > 1 ? n - 1 : 1;
     goal = n; label(); if (calm.matches) P = n; dirty = true;
   };
   $('next').onclick = () => go((STEP[goal] || STEP[1])[2]);
@@ -453,7 +473,7 @@ function startScene(state, unlock) {
   const fonts = document.fonts
     ? Promise.all([document.fonts.load(`400 40px ${Paper.HAND}`, 'Gửi ạếữ'), document.fonts.load(`600 30px ${Paper.SANS}`, 'Người'), document.fonts.load(`700 30px ${Paper.SANS}`, 'ữ')]).catch(() => {})
     : Promise.resolve();
-  fonts.then(repaint);
+  fonts.then(() => { printed.clear(); pressed = ''; repaint(); });
   label(); layout(); requestAnimationFrame(tick);
   showZoom();
   return { go, repaint, layout, unzoom, get p() { return P; }, get zoom() { return { ...now, z: 1 / now.s }; } };

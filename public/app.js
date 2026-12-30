@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const KEY = 'phong-bi-3d';
 const SAMPLE = {
-  to: 'Linh', from: 'Minh An', color: 'cham', paper: 'gach', paperColor: 'kem', scene: 'tuong',
+  to: 'Linh', from: 'Minh An', color: 'cham', ...Paper.DEFAULTS,
   body: 'Hôm nay trời Hội An nắng vàng như mật. Mình đi ngang quán chè cũ, thấy cái bàn gỗ hai đứa hay ngồi vẫn còn đó.\n\nMình viết thư này chỉ để nói là mình nhớ bạn. Khi nào về, nhớ ghé mình nhé.',
 };
 const state = { ...SAMPLE };
@@ -47,15 +47,13 @@ for (const k of ['to', 'from', 'body']) {
 }
 // Mỗi nhóm là một hàng nút có hình nhỏ, bấm là thấy ngay trên cảnh 3D
 const changed = () => { save(); dressPage(state); scene3d?.repaint(); };
+const marks = [];
+const mark = () => { for (const [b, key, k] of marks) b.setAttribute('aria-pressed', k === state[key]); };
 const choices = (box, key, all, step, thumb) => {
   for (const [k, { name }] of Object.entries(all)) {
     const b = document.createElement('button');
-    b.type = 'button'; b.append(thumb(k), name); b.setAttribute('aria-pressed', k === state[key]);
-    b.onclick = () => {
-      state[key] = k;
-      for (const x of $(box).children) x.setAttribute('aria-pressed', x === b);
-      changed(); scene3d?.go(step);
-    };
+    b.type = 'button'; b.append(thumb(k), name); marks.push([b, key, k]);
+    b.onclick = () => { state[key] = k; mark(); changed(); scene3d?.go(step, true); };
     $(box).append(b);
   }
 };
@@ -64,6 +62,18 @@ choices('colors', 'color', Paper.COLORS, 0, k => dot(Paper.COLORS[k].env));
 choices('papers', 'paper', Paper.STYLE.paper, 5, k => Paper.letter({ ...state, paper: k, paperColor: 'kem', to: '…', from: '', body: '' }, .12));
 choices('paper-colors', 'paperColor', Paper.STYLE.paperColor, 5, k => dot(Paper.STYLE.paperColor[k].base));
 choices('scenes', 'scene', Paper.STYLE.scene, 0, k => Paper.backdrop(k, 168, 126));
+choices('stamps', 'stamp', Paper.STYLE.stamp, 0, k => Paper.thumb('stamp', k));
+choices('seal-colors', 'sealColor', Paper.STYLE.sealColor, 1, k => dot(Paper.STYLE.sealColor[k].base));
+choices('seal-marks', 'sealMark', Paper.STYLE.sealMark, 1, k => Paper.thumb('sealMark', k));
+choices('inks', 'ink', Paper.STYLE.ink, 5, k => dot(Paper.STYLE.ink[k].base));
+choices('decos', 'deco', Paper.STYLE.deco, 5, k => Paper.thumb('deco', k));
+mark();
+for (const { name, ...set } of Object.values(Paper.PRESETS)) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = name;
+  b.onclick = () => { Object.assign(state, set); mark(); changed(); scene3d?.go(0, true); };
+  $('presets').append(b);
+}
 
 // ---------- Các mục trong bảng ----------
 const tabs = [...document.querySelectorAll('#tabs button')];

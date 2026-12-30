@@ -63,7 +63,7 @@ test('chỉ chủ thư thu hồi được; thư thu hồi và thư không có tr
 });
 test('kiểm tra dữ liệu gửi lên', async () => {
   const s = setup();
-  const cases = [{ body: '' }, { body: ' \n ' }, { body: 'a'.repeat(901) }, { body: 5 }, { to: 'a'.repeat(29) }, { from: 'a'.repeat(29) }, { to: null }, { color: 'do' }, { color: 'toString' }];
+  const cases = [{ body: '' }, { body: ' \n ' }, { body: 'a'.repeat(901) }, { body: 5 }, { to: 'a'.repeat(29) }, { from: 'a'.repeat(29) }, { to: null }, { color: 'x' }, { color: 'toString' }];
   for (const c of cases) assert.equal((await send(s, c)).status, 400, JSON.stringify(c));
   const raw = (body, headers) => s.call('POST', '/api/letters', { token: A, body, headers });
   assert.equal((await raw('{hỏng')).status, 400); assert.equal((await raw('null')).status, 400);
@@ -91,9 +91,10 @@ test('lưu kiểu thư; chỉ nhận khóa và giá trị có thật', async () 
   const s = setup(), get = async style => { const { id } = await sent(s, { style }); return (await (await s.call('GET', '/api/letters/' + id)).json()).style; };
   assert.deepEqual(await get({ paper: 'oly', paperColor: 'xanh', scene: 'dem' }), { paper: 'oly', paperColor: 'xanh', scene: 'dem' });
   assert.deepEqual(await get({ scene: 'bien' }), { scene: 'bien' });
+  assert.deepEqual(await get({ ink: 'nau', stamp: 'meo', sealColor: 'vang', sealMark: 'chu', deco: 'tet' }), { ink: 'nau', stamp: 'meo', sealColor: 'vang', sealMark: 'chu', deco: 'tet' });
   assert.equal(await get(null), null);
   const n = s.rows('letters').length;
-  for (const style of ['dem', ['dem'], 5, { paper: 'x' }, { paper: null }, { scene: 'constructor' }, { scene: ['dem'] }, { la: 1 }, JSON.parse('{"__proto__":"gach"}')])
+  for (const style of ['dem', ['dem'], 5, { paper: 'x' }, { ink: 'trang' }, { sealMark: 'A' }, { deco: 1 }, { paper: null }, { scene: 'constructor' }, { scene: ['dem'] }, { la: 1 }, JSON.parse('{"__proto__":"gach"}')])
     assert.equal((await send(s, { style })).status, 400, JSON.stringify(style));
   assert.equal(s.rows('letters').length, n);
 });
@@ -102,4 +103,8 @@ test('danh sách lựa chọn ở máy chủ khớp với trang web', () => {
   const same = (a, b) => assert.deepEqual(Object.keys(a).sort(), [...b].sort());
   same(Paper.COLORS, COLORS); same(Paper.STYLE, Object.keys(STYLE));
   for (const k in STYLE) same(Paper.STYLE[k], STYLE[k]);
+  for (const { name, color, ...style } of Object.values(Paper.PRESETS)) {
+    assert.ok(name && COLORS.includes(color)); same(style, Object.keys(STYLE));
+    for (const k in style) assert.ok(STYLE[k].includes(style[k]), k);
+  }
 });

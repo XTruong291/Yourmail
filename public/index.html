@@ -47,6 +47,7 @@
   <div id="tabs" role="tablist" aria-label="Các mục">
     <button type="button" role="tab" id="t-text" aria-controls="p-text" aria-selected="true">Nội dung</button>
     <button type="button" role="tab" id="t-back" aria-controls="p-back" aria-selected="false" tabindex="-1">Nền</button>
+    <button type="button" role="tab" id="t-deco" aria-controls="p-deco" aria-selected="false" tabindex="-1">Trang trí</button>
   </div>
   <div id="fields">
   <div id="p-text" role="tabpanel" aria-labelledby="t-text">
@@ -55,10 +56,6 @@
     <label for="f-from">Người gửi<input id="f-from" maxlength="28" autocomplete="off"></label>
   </div>
   <label for="f-body">Nội dung thư<textarea id="f-body" rows="7" maxlength="900"></textarea></label>
-    <fieldset>
-      <legend>Màu phong bì</legend>
-      <div id="colors" class="choices"></div>
-    </fieldset>
   </div>
   <div id="p-back" role="tabpanel" aria-labelledby="t-back" hidden>
     <fieldset>
@@ -72,6 +69,36 @@
     <fieldset>
       <legend>Cảnh phía sau</legend>
       <div id="scenes" class="choices tall"></div>
+    </fieldset>
+  </div>
+  <div id="p-deco" role="tabpanel" aria-labelledby="t-deco" hidden>
+    <fieldset>
+      <legend>Bộ phối sẵn</legend>
+      <div id="presets" class="choices"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Màu mực</legend>
+      <div id="inks" class="choices"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Hình dán trên thư</legend>
+      <div id="decos" class="choices tall"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Màu phong bì</legend>
+      <div id="colors" class="choices"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Tem</legend>
+      <div id="stamps" class="choices tall"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Màu dấu sáp</legend>
+      <div id="seal-colors" class="choices"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Hình dấu sáp</legend>
+      <div id="seal-marks" class="choices tall"></div>
     </fieldset>
   </div>
   </div>

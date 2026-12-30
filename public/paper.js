@@ -6,6 +6,11 @@ const Paper = (() => {
     cham: { name: 'Chàm', env: '#1f4f73', ink: '#ffffff', tile: ['#f6efe0', '#1f4f73', '#c4281c', '#e9a51f'] },
     sen: { name: 'Hồng sen', env: '#d9547c', ink: '#ffffff', tile: ['#fff3ee', '#d9547c', '#14606b', '#f0b63c'] },
     nga: { name: 'Trắng', env: '#f7f2e6', ink: '#14303d', tile: ['#d6ecea', '#14606b', '#c4281c', '#ffffff'] },
+    do: { name: 'Đỏ', env: '#a9261f', ink: '#ffffff', tile: ['#fff1d8', '#a9261f', '#1f6b4f', '#e9a51f'] },
+    luc: { name: 'Lục', env: '#2f6650', ink: '#ffffff', tile: ['#f4efdc', '#2f6650', '#c4543c', '#e9b54a'] },
+    oai: { name: 'Oải hương', env: '#b7a6d9', ink: '#14303d', tile: ['#f7f3fc', '#7a62ab', '#c9557c', '#efc25c'] },
+    kraft: { name: 'Kraft', env: '#c89f68', ink: '#14303d', tile: ['#f8ecd6', '#8a5a2b', '#1f6b6b', '#c4543c'] },
+    den: { name: 'Đen', env: '#2a2b31', ink: '#ffffff', tile: ['#f3eee2', '#2a2b31', '#a9261f', '#d9a53a'] },
   };
 
   // Các lựa chọn trang trí. Mục đầu của mỗi nhóm là mặc định.
@@ -18,7 +23,7 @@ const Paper = (() => {
     },
     paperColor: {
       kem: { name: 'Kem', base: '#fffdf6' }, trang: { name: 'Trắng', base: '#ffffff' }, hong: { name: 'Hồng', base: '#fdebea' },
-      xanh: { name: 'Xanh', base: '#e8f2f8' }, vang: { name: 'Vàng', base: '#f8ebcb' },
+      xanh: { name: 'Xanh', base: '#d8eaf7' }, vang: { name: 'Vàng', base: '#f8ebcb' },
     },
     scene: {
       tuong: { name: 'Tường vàng', base: '#f2b430', shadow: ['#7a3f05', .42], on: INK },
@@ -31,6 +36,32 @@ const Paper = (() => {
       la: { name: 'Xanh lá', base: '#b5d3b0', shadow: ['#2c5230', .32], on: INK },
       'dem-tron': { name: 'Xanh đêm', base: '#1f3552', shadow: ['#050c18', .5], on: '#ffffff' },
     },
+    ink: {
+      xanh: { name: 'Xanh mực', base: '#1b3a66' }, den: { name: 'Đen', base: '#1d1d22' }, reu: { name: 'Lục đậm', base: '#1b4632' },
+      man: { name: 'Đỏ mận', base: '#6e1a2d' }, tia: { name: 'Tím', base: '#47286c' }, nau: { name: 'Nâu', base: '#4f2d17' },
+    },
+    stamp: {
+      thuyen: { name: 'Thuyền' }, sen: { name: 'Hoa sen' }, den: { name: 'Đèn lồng' }, non: { name: 'Nón lá' }, dao: { name: 'Hoa đào' },
+      tet: { name: 'Bánh chưng' }, tim: { name: 'Trái tim' }, banh: { name: 'Bánh kem' }, meo: { name: 'Mèo' },
+    },
+    sealColor: {
+      do: { name: 'Đỏ', base: '#b81f16' }, vang: { name: 'Vàng đồng', base: '#c08a2a' }, hong: { name: 'Hồng', base: '#d0587a' },
+      luc: { name: 'Lục', base: '#1f6b50' }, cham: { name: 'Chàm', base: '#1f4570' }, den: { name: 'Đen', base: '#26262b' },
+    },
+    sealMark: { hoa: { name: 'Hoa' }, tim: { name: 'Trái tim' }, sao: { name: 'Ngôi sao' }, trang: { name: 'Trăng' }, chu: { name: 'Chữ cái' } },
+    deco: {
+      khong: { name: 'Không dán' }, tim: { name: 'Trái tim' }, sao: { name: 'Trăng sao' },
+      sen: { name: 'Hoa sen' }, tet: { name: 'Tết' }, tiec: { name: 'Sinh nhật' },
+    },
+  };
+  const DEFAULTS = Object.fromEntries(Object.entries(STYLE).map(([k, all]) => [k, Object.keys(all)[0]]));
+  // Bộ phối sẵn: bấm một lần là đổi hết
+  const PRESETS = {
+    tet: { name: 'Tết', color: 'do', paper: 'tron', paperColor: 'vang', ink: 'man', scene: 'dao', stamp: 'tet', sealColor: 'vang', sealMark: 'hoa', deco: 'tet' },
+    tiec: { name: 'Sinh nhật', color: 'nga', paper: 'ke', paperColor: 'trang', ink: 'xanh', scene: 'troi', stamp: 'banh', sealColor: 'hong', sealMark: 'sao', deco: 'tiec' },
+    yeu: { name: 'Tình yêu', color: 'sen', paper: 'tron', paperColor: 'hong', ink: 'man', scene: 'dem', stamp: 'tim', sealColor: 'do', sealMark: 'tim', deco: 'tim' },
+    camon: { name: 'Cảm ơn', color: 'luc', paper: 'tron', paperColor: 'kem', ink: 'reu', scene: 'kraft', stamp: 'sen', sealColor: 'vang', sealMark: 'hoa', deco: 'sen' },
+    dau: { name: 'Như ban đầu', color: 'cham', ...DEFAULTS },
   };
   // Số ngẫu nhiên cố định, để hình không nhảy mỗi lần vẽ lại
   const dice = seed => () => {
@@ -104,7 +135,173 @@ const Paper = (() => {
     return c;
   }
 
-  function stamp(g, x, y, w, h) {
+  // Hình nhỏ dùng cho tem và hình dán, vẽ quanh gốc tọa độ, bán kính khoảng 1
+  const heart = g => { g.beginPath(); g.moveTo(0, .92); g.bezierCurveTo(-1.45, -.02, -.8, -1.12, 0, -.42); g.bezierCurveTo(.8, -1.12, 1.45, -.02, 0, .92); };
+  const star = (g, inner = .5) => {
+    g.beginPath();
+    for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, q = i % 2 ? inner : 1; g.lineTo(Math.cos(a) * q, Math.sin(a) * q); }
+    g.closePath();
+  };
+  const oval = (g, x, y, a, b, turn = 0) => { g.beginPath(); g.ellipse(x, y, a, b, turn, 0, 7); g.fill(); };
+  const box = (g, x, y, w, h, q) => { g.beginPath(); g.roundRect(x, y, w, h, q); g.fill(); };
+  const ICONS = {
+    tim(g, col = '#d8344f') {
+      g.fillStyle = col; heart(g); g.fill();
+      g.fillStyle = '#ffffff66'; oval(g, -.46, -.36, .2, .11, -.7);
+    },
+    sao(g, col = '#f3b62c') { g.fillStyle = g.strokeStyle = col; g.lineWidth = .16; g.lineJoin = 'round'; star(g, .52); g.fill(); g.stroke(); },
+    trang(g) { g.fillStyle = '#f7d774'; g.beginPath(); g.arc(0, 0, .95, .75, 5.1); g.arc(.42, -.22, .72, 4.75, 1.1, true); g.fill(); },
+    sen(g) {
+      const petal = (turn, len, wide, col) => {
+        g.save(); g.translate(0, .55); g.rotate(turn); g.fillStyle = col;
+        g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-wide, -len * .35, -wide * .8, -len * .75, 0, -len); g.bezierCurveTo(wide * .8, -len * .75, wide, -len * .35, 0, 0); g.fill(); g.restore();
+      };
+      for (const t of [-1, 1]) { petal(t * 1.25, 1.05, .36, '#f7b9c6'); petal(t * .85, 1.25, .42, '#f19db0'); }
+      for (const t of [-1, 1]) petal(t * .42, 1.4, .44, '#ea7f98');
+      petal(0, 1.45, .46, '#f7b9c6');
+      g.fillStyle = '#4f9068'; g.beginPath(); g.ellipse(0, .62, .62, .16, 0, 0, 7); g.fill();
+    },
+    la(g) {
+      g.fillStyle = '#5f9c72'; g.beginPath(); g.moveTo(-.95, .5); g.bezierCurveTo(-.7, -.7, .4, -.95, .95, -.6); g.bezierCurveTo(.8, .4, -.1, .9, -.95, .5); g.fill();
+      g.strokeStyle = '#d5e8cf'; g.lineWidth = .07; g.beginPath(); g.moveTo(-.95, .5); g.quadraticCurveTo(0, .1, .65, -.42); g.stroke();
+    },
+    mai(g) { flower(g, 0, 0, 1.1, '#f5bd1f', '#c4541c'); },
+    dao(g) { flower(g, 0, 0, 1.1, '#ee86a0', '#ffd873'); },
+    lixi(g) {
+      g.fillStyle = '#c4281c'; box(g, -.62, -.95, 1.24, 1.9, .1);
+      g.fillStyle = '#a51d14'; g.beginPath(); g.moveTo(-.62, -.85); g.lineTo(.62, -.85); g.quadraticCurveTo(0, -.1, -.62, -.85); g.fill();
+      g.fillStyle = '#f3c04b'; oval(g, 0, .12, .36, .36);
+      flower(g, 0, .12, .28, '#c4281c', '#f3c04b');
+    },
+    chung(g) {
+      g.fillStyle = '#3d7a42'; box(g, -.88, -.88, 1.76, 1.76, .14);
+      g.fillStyle = '#5b9a56'; for (const x of [-.7, -.12, .46]) box(g, x, -.8, .24, 1.6, .06);
+      g.fillStyle = '#f0dfa2'; for (const q of [-.42, .3]) { g.fillRect(q, -.88, .1, 1.76); g.fillRect(-.88, q, 1.76, .1); }
+    },
+    bong(g, col = '#e4586e') {
+      g.strokeStyle = '#7c8a92'; g.lineWidth = .06; g.beginPath(); g.moveTo(0, .4); g.quadraticCurveTo(.22, .7, 0, 1.05); g.stroke();
+      g.fillStyle = col; oval(g, 0, -.3, .6, .72); g.beginPath(); g.moveTo(-.12, .52); g.lineTo(.12, .52); g.lineTo(0, .36); g.fill();
+      g.fillStyle = '#ffffff77'; oval(g, -.22, -.58, .1, .2, .5);
+    },
+    banh(g) {
+      g.fillStyle = '#e8a33a'; box(g, -.045, -.82, .09, .42, .03);
+      g.fillStyle = '#f26b3a'; g.beginPath(); g.moveTo(0, -1.12); g.quadraticCurveTo(.16, -.86, 0, -.8); g.quadraticCurveTo(-.16, -.86, 0, -1.12); g.fill();
+      g.fillStyle = '#f2a0b2'; box(g, -.85, -.42, 1.7, 1.2, .14);
+      g.fillStyle = '#fffaf0'; box(g, -.85, -.42, 1.7, .34, .14);
+      for (const [x, l] of [[-.72, .3], [-.42, .16], [-.12, .34], [.18, .18], [.48, .28]]) box(g, x, -.24, .24, l + .12, .12);
+      g.fillStyle = '#d8344f'; for (const x of [-.55, 0, .55]) oval(g, x, -.46, .12, .12);
+      g.fillStyle = '#8fc3cf'; box(g, -1, .74, 2, .14, .07);
+    },
+    qua(g) {
+      g.fillStyle = '#4f9fb8'; box(g, -.75, -.3, 1.5, 1.15, .08); g.fillStyle = '#3b89a2'; box(g, -.85, -.5, 1.7, .36, .08);
+      g.fillStyle = '#f6c445'; g.fillRect(-.13, -.5, .26, 1.35);
+      for (const t of [-1, 1]) oval(g, t * .3, -.68, .32, .17, t * -.45);
+    },
+    meo(g) {
+      g.fillStyle = '#ee9a45'; oval(g, 0, .12, .86, .74);
+      for (const t of [-1, 1]) {
+        g.fillStyle = '#ee9a45'; g.beginPath(); g.moveTo(t * .8, .0); g.lineTo(t * .74, -.95); g.lineTo(t * .14, -.52); g.fill();
+        g.fillStyle = '#f9cfc0'; g.beginPath(); g.moveTo(t * .66, -.32); g.lineTo(t * .65, -.72); g.lineTo(t * .34, -.5); g.fill();
+      }
+      g.fillStyle = '#fff3e2'; oval(g, 0, .42, .42, .3);
+      g.fillStyle = '#c9702a'; for (const x of [-.22, 0, .22]) box(g, x - .045, -.58, .09, .28, .04);
+      g.fillStyle = '#2b2a33'; for (const t of [-1, 1]) oval(g, t * .36, .08, .1, .13);
+      g.fillStyle = '#d8566a'; oval(g, 0, .3, .09, .06);
+      g.strokeStyle = '#2b2a33'; g.lineWidth = .045; g.lineCap = 'round';
+      g.beginPath(); g.arc(-.11, .37, .11, 0, 2.6); g.moveTo(.22, .37); g.arc(.11, .37, .11, 0, 2.6); g.stroke();
+      g.beginPath(); for (const t of [-1, 1]) for (const y of [.3, .46]) { g.moveTo(t * .5, y); g.lineTo(t * .98, y + (y - .38) * .8); } g.stroke();
+    },
+  };
+  const icon = (g, name, x, y, size, turn = 0, col) => { g.save(); g.translate(x, y); g.rotate(turn); g.scale(size, size); ICONS[name](g, col); g.restore(); };
+
+  // Hình dán: hình nhỏ có viền trắng và bóng nhẹ
+  function sticker(g, name, x, y, size, turn, col) {
+    const k = g.getTransform().a, S = Math.ceil(size * 2.8), edge = size * .1;
+    const [pic, p] = make(S, S, k); icon(p, name, S / 2, S / 2, size, turn, col);
+    const [rim, q] = make(S, S, k);
+    for (let i = 0; i < 24; i++) q.drawImage(pic, Math.cos(i * Math.PI / 12) * edge, Math.sin(i * Math.PI / 12) * edge, S, S);
+    q.globalCompositeOperation = 'source-in'; q.fillStyle = '#ffffff'; q.fillRect(0, 0, S, S);
+    g.save(); g.shadowColor = '#3a2a1a55'; g.shadowBlur = 8 * k; g.shadowOffsetY = 3 * k;
+    g.drawImage(rim, x - S / 2, y - S / 2, S, S); g.restore();
+    g.drawImage(pic, x - S / 2, y - S / 2, S, S);
+  }
+  // Mỗi bộ có hai cụm [tên, x, y, cỡ, xoay, màu]: cụm trên trong khung 300 x 190, cụm dưới 460 x 130
+  const DECO = {
+    khong: [[], []],
+    tim: [[['tim', 200, 88, 74, .2], ['tim', 85, 128, 44, -.25, '#f08aa0'], ['tim', 268, 160, 26, .4, '#f3b4c0']],
+      [['tim', 60, 66, 48, -.2, '#f08aa0'], ['tim', 158, 78, 34, .25], ['tim', 236, 62, 24, -.3, '#f3b4c0']]],
+    sao: [[['trang', 210, 92, 76, .1], ['sao', 90, 70, 36, -.2], ['sao', 112, 152, 24, .3, '#f6cf6d']],
+      [['sao', 58, 68, 50, .15], ['sao', 156, 82, 30, -.25, '#f6cf6d'], ['sao', 232, 56, 24, .3]]],
+    sen: [[['sen', 190, 98, 78, .06], ['la', 72, 130, 46, .2]],
+      [['la', 60, 78, 46, -.1], ['sen', 164, 66, 48, -.08], ['la', 262, 82, 34, .5]]],
+    tet: [[['lixi', 208, 96, 80, .16], ['mai', 96, 72, 46, .2], ['dao', 122, 154, 34, 0]],
+      [['chung', 64, 66, 52, -.1], ['mai', 168, 80, 38, .5], ['dao', 244, 58, 28, .2]]],
+    tiec: [[['bong', 232, 92, 82, .12], ['bong', 140, 104, 70, -.14, '#4f9fb8'], ['bong', 58, 122, 54, .08, '#f3b62c']],
+      [['banh', 66, 68, 54, -.05], ['qua', 188, 74, 46, .1], ['sao', 276, 60, 24, .2]]],
+  };
+  function decorate(g, s, W, H) {
+    const [top, low] = DECO[s.deco], hoa = s.paper === 'hoa'; // giấy hoa đã có hoa ở hai góc
+    if (!hoa) for (const [n, x, y, ...o] of top) sticker(g, n, W - 390 + x, 72 + y, ...o);
+    for (const [n, x, y, ...o] of low) sticker(g, n, (hoa ? 430 : 96) + x, H - 204 + y, ...o);
+  }
+
+  function stampArt(g, kind, W, H) {
+    const fill = (a, b) => { const k = g.createLinearGradient(0, 0, 0, H); k.addColorStop(0, a); k.addColorStop(1, b); g.fillStyle = k; g.fillRect(0, 0, W, H); };
+    const X = W / 2, U = W * .36;
+    if (kind === 'sen') {
+      fill('#cfe8e2', '#7dbcb4'); g.fillStyle = '#ffffff66'; for (const [x, y, l] of [[.12, .82, .3], [.55, .9, .34], [.3, .74, .16]]) box(g, x * W, y * H, l * W, 5, 2);
+      g.fillStyle = '#3f8a6a'; oval(g, W * .3, H * .74, W * .27, H * .06); oval(g, W * .76, H * .8, W * .22, H * .05);
+      icon(g, 'sen', X, H * .46, U * 1.05);
+    }
+    if (kind === 'den') {
+      fill('#22305f', '#5a4a86'); const r = dice(3);
+      g.fillStyle = '#ffe9b8'; for (let i = 0; i < 16; i++) oval(g, r() * W, r() * H, 1.6, 1.6);
+      for (const [x, y, q, col] of [[.27, .34, .2, '#f3b62c'], [.78, .4, .17, '#e98aa2'], [.52, .56, .3, '#d8392b']]) {
+        const X1 = x * W, Y1 = y * H, a = q * W, b = a * .82;
+        const k = g.createRadialGradient(X1, Y1, a * .4, X1, Y1, a * 1.9); k.addColorStop(0, col + '88'); k.addColorStop(1, col + '00'); g.fillStyle = k; g.fillRect(0, 0, W, H);
+        g.strokeStyle = '#e9c98a'; g.lineWidth = 2; g.beginPath(); g.moveTo(X1, 0); g.lineTo(X1, Y1 - b); g.moveTo(X1, Y1 + b); g.lineTo(X1, Y1 + b * 1.85); g.stroke();
+        g.fillStyle = col; oval(g, X1, Y1, a, b);
+        g.strokeStyle = '#ffffff66'; g.beginPath(); for (const t of [.35, .72]) { g.moveTo(X1 + a * t, Y1); g.ellipse(X1, Y1, a * t, b, 0, 0, 7); } g.stroke();
+        g.fillStyle = '#6b3a1c'; box(g, X1 - a * .36, Y1 - b * 1.08, a * .72, b * .2, 2); box(g, X1 - a * .36, Y1 + b * .88, a * .72, b * .2, 2);
+        g.fillStyle = col; box(g, X1 - 3, Y1 + b * 1.4, 6, b * .55, 3);
+      }
+    }
+    if (kind === 'non') {
+      fill('#e4f0cf', '#8fc07a');
+      g.fillStyle = '#6fa863'; g.beginPath(); g.moveTo(0, H * .7); g.quadraticCurveTo(W * .3, H * .55, W * .6, H * .7); g.quadraticCurveTo(W * .85, H * .8, W, H * .66); g.lineTo(W, H); g.lineTo(0, H); g.fill();
+      g.strokeStyle = '#4f8c4f'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath();
+      for (let i = 0; i < 9; i++) { const x = W * (.06 + i * .11); g.moveTo(x, H); g.quadraticCurveTo(x, H * .9, x + (i % 2 ? 7 : -7), H * .83); } g.stroke();
+      const y = H * .62, a = W * .42;
+      g.strokeStyle = '#d8566a'; g.lineWidth = 6; g.beginPath(); g.moveTo(X - a * .55, y); g.quadraticCurveTo(X - a * .3, H * .86, X + 4, H * .87); g.quadraticCurveTo(X + a * .4, H * .85, X + a * .55, y); g.stroke();
+      g.fillStyle = '#b98b4c'; oval(g, X, y, a, H * .06);
+      g.fillStyle = '#f3dfae'; g.beginPath(); g.moveTo(X, H * .2); g.quadraticCurveTo(X + a * .4, H * .42, X + a, y); g.quadraticCurveTo(X, y + H * .075, X - a, y); g.quadraticCurveTo(X - a * .4, H * .42, X, H * .2); g.fill();
+      g.strokeStyle = '#c9a25e'; g.lineWidth = 2; g.beginPath();
+      for (const t of [.25, .5, .75]) { const h = H * .2 + (y - H * .2) * t; g.moveTo(X - a * t * .86, h); g.quadraticCurveTo(X, h + H * .06 * t, X + a * t * .86, h); }
+      for (const t of [-.5, 0, .5]) { g.moveTo(X, H * .2); g.lineTo(X + a * t, y + H * .032); } g.stroke();
+    }
+    if (kind === 'dao') {
+      fill('#fdf0e6', '#f6cfc6'); g.strokeStyle = '#6b4434'; g.lineCap = 'round';
+      for (const [w, ...p] of [[8, 0, .92, .3, .6, .82, .2], [5, .4, .6, .62, .62, .86, .5], [5, .28, .7, .22, .45, .3, .24]]) { g.lineWidth = w; g.beginPath(); g.moveTo(p[0] * W, p[1] * H); g.quadraticCurveTo(p[2] * W, p[3] * H, p[4] * W, p[5] * H); g.stroke(); }
+      for (const [x, y, q, t] of [[.42, .55, .22, .2], [.76, .28, .19, .7], [.3, .25, .15, 0], [.84, .54, .14, .4], [.18, .76, .13, 1]]) icon(g, 'dao', x * W, y * H, q * W, t);
+    }
+    if (kind === 'tim') {
+      fill('#fde3df', '#f6b3b8'); const r = dice(5);
+      for (let i = 0; i < 12; i++) icon(g, 'tim', r() * W, r() * H, 7 + r() * 7, r() - .5, '#ffffffaa');
+      icon(g, 'tim', X, H * .5, U * 1.08, -.08);
+    }
+    if (kind === 'tet') {
+      fill('#fbe3a4', '#f2b94c'); icon(g, 'chung', X, H * .6, U * .98, -.06);
+      icon(g, 'mai', W * .2, H * .18, W * .15, .3); icon(g, 'dao', W * .8, H * .2, W * .13); icon(g, 'mai', W * .52, H * .12, W * .09, .8);
+    }
+    if (kind === 'banh') {
+      fill('#cfe6f2', '#9cc9e0'); const r = dice(9), cols = ['#e4586e', '#f3b62c', '#ffffff', '#4f9fb8'];
+      for (let i = 0; i < 26; i++) { g.save(); g.translate(r() * W, r() * H * .6); g.rotate(r() * 7); g.fillStyle = cols[i % 4]; g.fillRect(-5, -2, 10, 4); g.restore(); }
+      icon(g, 'banh', X, H * .6, U);
+    }
+    if (kind === 'meo') { fill('#d9e4c8', '#9fbf98'); g.fillStyle = '#ffffff55'; oval(g, X, H * .52, W * .44, W * .44); icon(g, 'meo', X, H * .54, U * .98); }
+  }
+
+  function stamp(g, x, y, w, h, kind) {
     g.save(); g.translate(x, y); g.rotate(.025);
     g.shadowColor = '#0005'; g.shadowBlur = 8; g.shadowOffsetY = 3;
     g.fillStyle = '#fffdf6';
@@ -116,6 +313,7 @@ const Paper = (() => {
     g.fill(); g.shadowColor = 'transparent';
     const m = 20, W = w - 2 * m, H = h - 2 * m;
     g.translate(m, m); g.beginPath(); g.rect(0, 0, W, H); g.clip();
+    if (kind !== 'thuyen') { stampArt(g, kind, W, H); g.restore(); return; }
     const sky = g.createLinearGradient(0, 0, 0, H);
     sky.addColorStop(0, '#f7c64a'); sky.addColorStop(1, '#f58f5c');
     g.fillStyle = sky; g.fillRect(0, 0, W, H);
@@ -162,8 +360,8 @@ const Paper = (() => {
     fitText(g, s.from, 50, 700); g.fillText(s.from, 90, 205);
     fitText(g, s.to, 88, 800); g.fillText(s.to, 620, 735);
     g.globalAlpha = .5; g.fillRect(620, 790, 800, 3); g.fillRect(620, 890, 520, 3); g.globalAlpha = 1;
-    stamp(g, W - 310, 70, 230, 290);
-    postmark(g, W - 420, 300, s.color === 'nga' ? '#14303d' : '#ffffff');
+    stamp(g, W - 310, 70, 230, 290, s.stamp);
+    postmark(g, W - 420, 300, p.ink);
     return c;
   }
 
@@ -234,7 +432,7 @@ const Paper = (() => {
   }
 
   function letter(s, k) {
-    const W = 1400, H = 1980, M = 120, [c, g] = make(W, H, k), ink = '#1b3a66';
+    const W = 1400, H = 1980, M = 120, [c, g] = make(W, H, k), ink = STYLE.ink[s.ink].base;
     g.textBaseline = 'alphabetic';
     let size = 60, lines, lh, room;
     do {
@@ -242,7 +440,7 @@ const Paper = (() => {
       g.font = `400 ${size}px ${HAND}`; lines = wrap(g, s.body, W - 2 * M);
     } while (size > 24 && lines.length * lh > room);
     const y0 = 215;
-    sheet(g, s, W, H, M, y0, lh);
+    sheet(g, s, W, H, M, y0, lh); decorate(g, s, W, H);
     g.fillStyle = ink;
     fitText(g, `Gửi ${s.to},`, size * 1.12, W - 2 * M); g.fillText(`Gửi ${s.to},`, M, y0);
     g.font = `400 ${size}px ${HAND}`;
@@ -260,12 +458,27 @@ const Paper = (() => {
   }
 
   // Bản đồ độ nổi của dấu sáp: vành tròn và bông hoa
-  function seal() {
+  // Chữ cái đầu của tên người gửi, giữ nguyên dấu; không có thì trả về rỗng
+  const initial = name => (name.normalize('NFC').match(/[\p{L}\p{N}]/u)?.[0] ?? '').toLocaleUpperCase('vi');
+  function seal(kind, name = '') {
+    const ch = kind === 'chu' ? initial(name) : '';
+    if (kind === 'chu' && !ch) kind = 'hoa';
     const S = 512, [c, g] = make(S, S);
     g.fillStyle = '#777'; g.fillRect(0, 0, S, S);
     g.translate(S / 2, S / 2); g.shadowBlur = 9;
     const disc = (r, col) => { g.fillStyle = g.shadowColor = col; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); };
     disc(182, '#ddd'); disc(164, '#333');
+    if (kind !== 'hoa') {
+      g.scale(112, 112); g.fillStyle = g.strokeStyle = g.shadowColor = '#eee'; g.lineJoin = 'round'; g.lineWidth = .14;
+      if (ch) {
+        g.setTransform(1, 0, 0, 1, S / 2, S / 2); g.font = `700 210px ${SANS}`; g.textAlign = 'center';
+        const m = g.measureText(ch), up = m.actualBoundingBoxAscent, down = m.actualBoundingBoxDescent, q = Math.min(1, 235 / (up + down), 220 / m.width);
+        g.scale(q, q); g.fillText(ch, 0, (up - down) / 2); return c;
+      }
+      if (kind === 'trang') { g.beginPath(); g.arc(-.08, 0, .95, .75, 5.53); g.arc(.34, 0, .74, 5.25, 1.03, true); g.closePath(); }
+      else if (kind === 'tim') { g.translate(0, .06); heart(g); } else star(g, .48);
+      g.fill(); g.stroke(); return c;
+    }
     for (let i = 0; i < 8; i++) {
       g.save(); g.rotate(i * Math.PI / 4); g.fillStyle = g.shadowColor = i % 2 ? '#999' : '#eee';
       const l = i % 2 ? 112 : 142, w = i % 2 ? 40 : 52;
@@ -373,6 +586,23 @@ const Paper = (() => {
     return c;
   }
 
+  // Hình nhỏ trên các nút chọn
+  function thumb(key, kind) {
+    const [c, g] = make(168, 126);
+    g.fillStyle = key === 'deco' ? STYLE.paperColor.kem.base : '#e9e4d6'; g.fillRect(0, 0, 168, 126);
+    if (key === 'stamp') { g.translate(43, 9); g.scale(.36, .36); stamp(g, 0, 0, 230, 290, kind); }
+    if (key === 'sealMark') {
+      g.translate(84, 63); g.beginPath(); g.arc(0, 0, 54, 0, 7); g.clip();
+      g.fillStyle = STYLE.sealColor.do.base; g.fillRect(-60, -60, 120, 120);
+      g.globalCompositeOperation = 'soft-light'; for (let i = 0; i < 2; i++) g.drawImage(seal(kind, 'Ă'), -75, -75, 150, 150);
+    }
+    if (key === 'deco') {
+      if (kind === 'khong') { g.strokeStyle = '#8b979b'; g.lineWidth = 4; g.beginPath(); g.arc(84, 63, 26, 0, 7); g.moveTo(66, 81); g.lineTo(102, 45); g.stroke(); }
+      g.translate(-4, 9); g.scale(.55, .55); for (const [n, ...o] of DECO[kind][0]) sticker(g, n, ...o);
+    }
+    return c;
+  }
+
   // Bóng tàu lá in lên tường. Vẽ nhỏ rồi phóng to nên tự mềm, không cần filter.
   function leaves() {
     const [c, g] = make(160, 160);
@@ -390,5 +620,5 @@ const Paper = (() => {
     return c;
   }
 
-  return { COLORS, STYLE, SANS, HAND, noise, tile, front, letter, seal, backdrop, leaves };
+  return { COLORS, STYLE, DEFAULTS, PRESETS, thumb, initial, SANS, HAND, noise, tile, front, letter, seal, backdrop, leaves };
 })();

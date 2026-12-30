@@ -2,7 +2,7 @@
 {
 const $ = id => document.getElementById(id);
 const url = '/api/letters/' + encodeURIComponent(location.pathname.split('/')[2] || '-');
-const state = { to: '', from: '', body: '', color: 'cham', paper: 'gach', paperColor: 'kem', scene: 'tuong' };
+const state = { to: '', from: '', body: '', color: 'cham', ...Paper.DEFAULTS };
 let scene = null, opened = false, pending = null;
 
 // Chỉ tải Firebase nếu trình duyệt này từng đăng nhập, để người viết tự xem thư không bị tính là đã mở
