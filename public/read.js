@@ -1,4 +1,4 @@
-(window.built ??= []).push('2.8');
+(window.built ??= []).push('2.9');
 // Trang người nhận mở thư. Nội dung chỉ được tải khi người đọc bóc thư.
 {
 const $ = id => document.getElementById(id);
@@ -15,7 +15,7 @@ const owner = signedIn
 const giveUp = ms => new Promise(r => setTimeout(r, ms));
 
 const gone = () => {
-  document.title = 'Lá thư này không còn nữa';
+  document.title = 'Lá thư này không còn nữa'; Music.stop();
   for (const id of ['scene', 'top', 'dock']) $(id).hidden = true;
   if ($('sheet').open) $('sheet').close();
   $('gone').hidden = false;
@@ -66,6 +66,18 @@ $('read').onclick = async () => {
 };
 $('s-close').onclick = () => $('sheet').close();
 
+// ---------- Nhạc nền ----------
+// Chỉ phát từ lần chạm đầu tiên vào phong bì. Người nhận tắt thì lần sau vẫn tắt.
+let muted = false;
+try { muted = localStorage.getItem('yourmail-muted') === '1'; } catch {}
+const tune = () => { if (!muted && state.music !== 'khong') Music.play(state.music); };
+for (const id of ['scene', 'next', 'read']) $(id).addEventListener(id === 'scene' ? 'pointerup' : 'click', tune);
+const showMusic = () => { $('music').hidden = state.music === 'khong'; $('music').textContent = muted ? 'Bật nhạc' : 'Tắt nhạc'; };
+$('music').onclick = () => {
+  muted = !muted; muted ? Music.stop() : tune(); showMusic();
+  try { localStorage.setItem('yourmail-muted', muted ? '1' : '0'); } catch {}
+};
+
 async function begin() {
   $('next').disabled = true; hint('Đang mang thư tới…');
   let letter;
@@ -82,7 +94,7 @@ async function begin() {
   $('title').textContent = `${letter.to || 'Bạn'} có một lá thư`;
   const { style, ...rest } = letter;
   Object.assign(state, rest, style, { to: letter.to || 'bạn' });
-  dressPage(state);
+  dressPage(state); showMusic();
   try { scene = startScene(state, unlock); } catch (e) { console.error(e); }
   if (!scene) {
     $('scene').hidden = true; $('next').hidden = true; $('read').hidden = false;

@@ -1,4 +1,4 @@
-(window.built ??= []).push('2.8');
+(window.built ??= []).push('2.9');
 {
 const $ = id => document.getElementById(id);
 const KEY = 'phong-bi-3d';
@@ -185,6 +185,11 @@ choices('decos', 'deco', Paper.STYLE.deco, 5, k => Paper.thumb('deco', k));
 choices('falls', 'fall', Paper.STYLE.fall, 0, () => '');
 choices('bursts', 'burst', Paper.STYLE.burst, 1, () => '');
 choices('reveals', 'reveal', Paper.STYLE.reveal, 5, () => '');
+choices('musics', 'music', Paper.STYLE.music, 0, () => '');
+// Nghe thử ngay khi chọn; đóng bảng, đổi mục hay bấm dừng thì im
+const listen = on => { on && state.music !== 'khong' ? Music.play(state.music) : Music.stop(); $('music-hush').hidden = !on || state.music === 'khong'; };
+$('musics').addEventListener('click', e => { if (e.target.closest('button')) listen(true); });
+$('music-hush').onclick = () => { listen(false); $('musics').querySelector('[aria-pressed=true]').focus(); };
 mark(); refresh();
 for (const { name, ...set } of Object.values(Paper.PRESETS)) {
   const b = document.createElement('button');
@@ -200,6 +205,7 @@ const pickTab = t => {
     x.setAttribute('aria-selected', x === t); x.tabIndex = x === t ? 0 : -1;
     $(x.getAttribute('aria-controls')).hidden = x !== t;
   }
+  if (t.id !== 't-wow') listen(false);
   if (t.id === 't-mem') { shelf(); if (state.memories.length) scene3d?.display(held); }
   $('fields').scrollTop = 0; t.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   // Hàng nào cuộn ngang thì đưa lựa chọn đang dùng ra giữa
@@ -218,12 +224,13 @@ const panel = open => {
   $('panel').hidden = !open; $('edit').hidden = open; $('dock').hidden = open;
   $('edit').setAttribute('aria-expanded', open);
   scene3d?.unzoom(); scene3d?.layout();
+  listen(false);
   if (!open) { scene3d?.go(0); $('edit').focus(); }
 };
 $('edit').onclick = () => panel(true);
 $('close').onclick = () => { if (skip) { skip = false; return; } panel(false); };
 $('try').hidden = !scene3d;
-$('try').onclick = () => { panel(false); scene3d.play(); $('next').focus(); };
+$('try').onclick = () => { panel(false); scene3d.play(); if (state.music !== 'khong') Music.play(state.music); $('next').focus(); };
 
 // ---------- Bảng trên điện thoại: kéo để đổi chiều cao, và chế độ gõ khi bàn phím mở ----------
 const sheet = $('panel'), SIZES = [.36, .56, .9], narrow = matchMedia('(max-width:720px)'), vv = window.visualViewport;

@@ -94,7 +94,7 @@ test('lưu kiểu thư; chỉ nhận khóa và giá trị có thật', async () 
   assert.deepEqual(await get({ font: 'mem', size: 'lon', align: 'giua', ink: 'nau', stamp: 'meo', sealColor: 'vang', sealMark: 'chu', deco: 'tet' }), { font: 'mem', size: 'lon', align: 'giua', ink: 'nau', stamp: 'meo', sealColor: 'vang', sealMark: 'chu', deco: 'tet' });
   assert.equal(await get(null), null);
   const n = s.rows('letters').length;
-  for (const style of ['dem', ['dem'], 5, { paper: 'x' }, { ink: 'trang' }, { font: 'Arial' }, { size: 60 }, { sealMark: 'A' }, { deco: 1 }, { fall: 'tuyet' }, { burst: 'hoa' }, { reveal: true }, { paper: null }, { scene: 'constructor' }, { scene: ['dem'] }, { la: 1 }, JSON.parse('{"__proto__":"gach"}')])
+  for (const style of ['dem', ['dem'], 5, { paper: 'x' }, { ink: 'trang' }, { font: 'Arial' }, { size: 60 }, { sealMark: 'A' }, { deco: 1 }, { fall: 'tuyet' }, { burst: 'hoa' }, { reveal: true }, { music: 'nhac' }, { music: ['tet'] }, { paper: null }, { scene: 'constructor' }, { scene: ['dem'] }, { la: 1 }, JSON.parse('{"__proto__":"gach"}')])
     assert.equal((await send(s, { style })).status, 400, JSON.stringify(style));
   assert.equal(s.rows('letters').length, n);
 });
@@ -104,7 +104,7 @@ test('danh sách lựa chọn ở máy chủ khớp với trang web', () => {
   same(Paper.FRAMES, FRAMES); same(Paper.COLORS, COLORS); same(Paper.STYLE, Object.keys(STYLE));
   for (const k in STYLE) same(Paper.STYLE[k], STYLE[k]);
   for (const { name, color, ...style } of Object.values(Paper.PRESETS)) {
-    assert.ok(name && COLORS.includes(color)); same(style, Object.keys(STYLE));
+    assert.ok(name && COLORS.includes(color)); same({ ...style, music: 0 }, Object.keys(STYLE)); // bộ phối không tự bật nhạc
     for (const k in style) assert.ok(STYLE[k].includes(style[k]), k);
   }
 });
@@ -114,5 +114,19 @@ test('mọi tệp giao diện cùng một số phiên bản', () => {
   const v = /data-v="([^"]+)"/.exec(read('index.html'))[1];
   assert.equal(/data-v="([^"]+)"/.exec(read('letter.html'))[1], v);
   assert.equal(/--v:([^;]+);/.exec(read('style.css'))[1], v);
-  for (const f of ['paper', 'scene', 'photo', 'app', 'read']) assert.equal(/built \?\?= \[\]\)\.push\('([^']+)'\)/.exec(read(f + '.js'))[1], v, f);
+  for (const f of ['paper', 'scene', 'photo', 'music', 'app', 'read']) assert.equal(/built \?\?= \[\]\)\.push\('([^']+)'\)/.exec(read(f + '.js'))[1], v, f);
+});
+
+test('nhạc nền: khớp danh sách, đủ to, không vỡ tiếng và nối vòng êm', async () => {
+  const window = {}, Music = new Function('window', readFileSync(new URL('../public/music.js', import.meta.url), 'utf8') + ';return Music')(window);
+  assert.deepEqual(['khong', ...Object.keys(Music.TUNES)].sort(), [...STYLE.music].sort());
+  for (const [k, t] of Object.entries(Music.TUNES)) {
+    for (const [at, , long, vol] of t.notes()) assert.ok(at >= 0 && at < t.beats && long > 0 && vol > 0, k);
+    const d = await Music.render(k, () => {}), sec = d.length / Music.RATE;
+    assert.ok(sec > 15 && sec < 45, k + sec);
+    let top = 0, sum = 0, jump = 0;
+    for (let i = 0; i < d.length; i++) { top = Math.max(top, Math.abs(d[i])); sum += d[i] ** 2; if (i) jump = Math.max(jump, Math.abs(d[i] - d[i - 1])); }
+    assert.ok(Math.abs(top - .7) < 1e-3 && Math.sqrt(sum / d.length) > .03, k);
+    assert.ok(Math.abs(d[0] - d.at(-1)) <= jump, k);
+  }
 });

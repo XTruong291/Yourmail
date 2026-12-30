@@ -1,4 +1,4 @@
-(window.built ??= []).push('2.8');
+(window.built ??= []).push('2.9');
 {
 // ---------- Cảnh 3D ----------
 // Đổi màu nền và màu chữ của trang theo phông nền đang chọn

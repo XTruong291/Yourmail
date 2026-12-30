@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi" data-v="2.8">
+<html lang="vi" data-v="2.9">
 <head>
 <meta charset="utf-8">
 <title>Bạn có một lá thư</title>
@@ -17,6 +17,7 @@
 
 <header id="top">
   <h1 id="title">Bạn có một lá thư</h1>
+  <div class="tools"><button id="music" class="quiet" hidden>Tắt nhạc</button></div>
 </header>
 
 <main id="dock">
@@ -48,6 +49,7 @@
 <script src="/three.min.js"></script>
 <script src="/paper.js"></script>
 <script src="/scene.js"></script>
+<script src="/music.js"></script>
 <script src="/read.js"></script>
 <script>
 // Ngay sau khi đưa bản mới lên, máy chủ có thể trả lẫn tệp cũ và mới trong chốc lát: đợi rồi tải lại, tối đa 6 lần
@@ -55,7 +57,7 @@
   const v = document.documentElement.dataset.v, all = window.built || [], css = getComputedStyle(document.documentElement).getPropertyValue('--v').trim();
   try {
     const n = +sessionStorage.getItem('yourmail-reload') || 0;
-    if (all.length === 3 && all.every(x => x === v) && css === v) sessionStorage.removeItem('yourmail-reload');
+    if (all.length === 4 && all.every(x => x === v) && css === v) sessionStorage.removeItem('yourmail-reload');
     else if (n < 6) { sessionStorage.setItem('yourmail-reload', n + 1); setTimeout(() => location.reload(), 4000); }
   } catch {}
 }

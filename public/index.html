@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi" data-v="2.8">
+<html lang="vi" data-v="2.9">
 <head>
 <meta charset="utf-8">
 <title>Yourmail</title>
@@ -189,6 +189,12 @@
       <legend>Chữ trong thư</legend>
       <div id="reveals" class="choices"></div>
     </fieldset>
+    <fieldset>
+      <legend>Nhạc nền</legend>
+      <div id="musics" class="choices"></div>
+      <div class="files"><button type="button" id="music-hush" class="line" hidden>Dừng nghe thử</button></div>
+      <p class="note">Bấm để nghe thử. Người nhận nghe từ lần chạm đầu tiên và có nút tắt.</p>
+    </fieldset>
   </div>
   </div>
   <div class="foot">
@@ -246,6 +252,7 @@
 <script src="paper.js"></script>
 <script src="scene.js"></script>
 <script src="photo.js"></script>
+<script src="music.js"></script>
 <script src="app.js"></script>
 <script type="module" src="auth.js"></script>
 <script type="module" src="send.js"></script>
@@ -255,7 +262,7 @@
   const v = document.documentElement.dataset.v, all = window.built || [], css = getComputedStyle(document.documentElement).getPropertyValue('--v').trim();
   try {
     const n = +sessionStorage.getItem('yourmail-reload') || 0;
-    if (all.length === 4 && all.every(x => x === v) && css === v) sessionStorage.removeItem('yourmail-reload');
+    if (all.length === 5 && all.every(x => x === v) && css === v) sessionStorage.removeItem('yourmail-reload');
     else if (n < 6) { sessionStorage.setItem('yourmail-reload', n + 1); setTimeout(() => location.reload(), 4000); }
   } catch {}
 }
