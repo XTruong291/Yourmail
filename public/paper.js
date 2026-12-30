@@ -441,16 +441,37 @@ const Paper = (() => {
     }
   }
 
+  // Đặt ảnh vừa khung và giữ tỉ lệ. Lệch rất ít so với khung, hoặc fill, thì phủ kín.
+  function place(g, img, x, y, w, h, fill) {
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height, a = w / iw, b = h / ih;
+    const k = fill || Math.abs(a / b - 1) < .08 ? Math.max(a, b) : Math.min(a, b);
+    g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
+    g.drawImage(img, x + (w - iw * k) / 2, y + (h - ih * k) / 2, iw * k, ih * k); g.restore();
+  }
+
   function letter(s, k) {
     const W = 1400, H = 1980, M = 120, [c, g] = make(W, H, k), ink = STYLE.ink[s.ink].base;
+    const photo = s.mode === 'anh' ? s.photo : null, typed = s.mode !== 'anh', body = typed ? s.body : '';
     g.textBaseline = 'alphabetic';
     let size = STYLE.size[s.size].base, lines, lh, room;
     do {
       size -= 2; lh = size * 1.95; room = H - 300 - lh * 4;
-      g.font = hand(s, size); lines = wrap(g, s.body, W - 2 * M);
+      g.font = hand(s, size); lines = wrap(g, body, W - 2 * M);
     } while (size > 24 && lines.length * lh > room);
     const y0 = 215;
-    sheet(g, s, W, H, M, y0, lh); decorate(g, s, W, H);
+    if (s.own && s.back) {
+      // ảnh nền phủ một lớp màu giấy để chữ luôn dễ đọc
+      place(g, s.back.img, 0, 0, W, H, true);
+      g.globalAlpha = .74; g.fillStyle = STYLE.paperColor[s.paperColor].base; g.fillRect(0, 0, W, H); g.globalAlpha = 1;
+    } else sheet(g, s, W, H, M, y0, lh);
+    if (photo?.kind === 'photo') place(g, photo.img, 0, 0, W, H);
+    decorate(g, s, W, H);
+    if (photo?.kind === 'ink') { g.globalCompositeOperation = 'multiply'; place(g, photo.img, 50, 70, W - 100, H - 140); g.globalCompositeOperation = 'source-over'; }
+    if (typed) words();
+    folds();
+    return c;
+
+    function words() {
     g.fillStyle = ink;
     const mid = s.align === 'giua', X = mid ? W / 2 : M;
     if (mid) g.textAlign = 'center';
@@ -460,13 +481,14 @@ const Paper = (() => {
     lines.slice(0, max).forEach((l, i) => g.fillText(i === max - 1 && lines.length > max ? l + '…' : l, X, y0 + lh * (i + 2)));
     g.textAlign = mid ? 'center' : 'right'; fitText(g, s, s.from, size * 1.12, 700);
     g.fillText(s.from, mid ? X : W - M, y0 + lh * (Math.min(lines.length, max) + 3));
-    // nếp gấp
+    }
+    function folds() {
     for (const y of [H / 3, H * 2 / 3]) {
       const k = g.createLinearGradient(0, y - 34, 0, y + 34);
       k.addColorStop(0, '#0000'); k.addColorStop(.49, '#5a4a2a26'); k.addColorStop(.51, '#ffffffaa'); k.addColorStop(1, '#fff0');
       g.fillStyle = k; g.fillRect(0, y - 34, W, 68);
     }
-    return c;
+    }
   }
 
   // Bản đồ độ nổi của dấu sáp: vành tròn và bông hoa

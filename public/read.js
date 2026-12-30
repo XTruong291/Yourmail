@@ -21,6 +21,11 @@ const gone = () => {
 };
 const hint = text => { $('hint').textContent = text; $('hint').hidden = !text; };
 
+const picture = async blob => {
+  const u = URL.createObjectURL(blob), img = new Image();
+  try { img.src = u; await img.decode(); return img; } finally { URL.revokeObjectURL(u); }
+};
+
 // Gọi /open đúng một lần, bấm nhiều lần vẫn dùng chung một yêu cầu
 const unlock = () => opened || (pending ??= load().finally(() => { pending = null; }));
 async function load() {
@@ -31,7 +36,15 @@ async function load() {
     const r = await fetch(url + '/open', { method: 'POST', headers: token ? { Authorization: 'Bearer ' + token } : {} });
     if (r.status === 404) { gone(); return false; }
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    state.body = (await r.json()).body;
+    const letter = await r.json();
+    await Promise.all((letter.images ?? []).map(async kind => {
+      const p = await fetch(`${url}/images/${kind}`, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+      if (!p.ok) throw new Error('HTTP ' + p.status);
+      const img = await picture(await p.blob());
+      if (kind === 'paper') { state.back = { id: 1, img }; state.own = true; }
+      else { state.photo = { id: 1, kind, img }; state.mode = 'anh'; $('read').textContent = 'Xem ảnh thư'; }
+    }));
+    state.body = letter.body;
     opened = true; hint(scene ? before : ''); scene?.repaint();
     return true;
   } catch {
@@ -42,9 +55,7 @@ async function load() {
 
 $('read').onclick = async () => {
   if (!await unlock()) return;
-  $('s-to').textContent = `Gửi ${state.to},`;
-  $('s-body').textContent = state.body;
-  $('s-from').textContent = state.from;
+  fillSheet(state);
   if (!$('sheet').open) $('sheet').showModal();
 };
 $('s-close').onclick = () => $('sheet').close();

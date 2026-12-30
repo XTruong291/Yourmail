@@ -10,6 +10,18 @@ function dressPage(state) {
 }
 window.dressPage = dressPage;
 
+// Hộp đọc thư không cần 3D: chữ thường, hoặc chính tấm ảnh nếu thư viết tay
+window.fillSheet = state => {
+  const $ = id => document.getElementById(id), box = $('s-body');
+  $('s-to').textContent = `Gửi ${state.to},`; $('s-from').textContent = state.from;
+  if (state.mode !== 'anh') { box.textContent = state.body; return; }
+  box.textContent = state.photo ? '' : 'Chưa có ảnh lá thư.';
+  if (!state.photo) return;
+  const { img } = state.photo, c = document.createElement('canvas');
+  c.width = img.naturalWidth || img.width; c.height = img.naturalHeight || img.height; c.getContext('2d').drawImage(img, 0, 0);
+  c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Ảnh lá thư viết tay'); box.append(c);
+};
+
 // state: {to, from, body, color} và các khóa của Paper.STYLE. unlock (chỉ ở trang đọc): lấy nội dung thư trước khi bóc,
 // trả true nếu được phép bóc.
 function startScene(state, unlock) {
@@ -228,7 +240,7 @@ function startScene(state, unlock) {
       const { to, from, body, color, paper, paperColor, ink, deco, stamp, font, size, align } = state;
       print(liner, [color], () => Paper.tile(c.tile), true);
       if (print(frontMat, [to, from, color, stamp, font], () => Paper.front(state)) && crisp === 'front') crisp = '';
-      if (print(sheetMat, [to, from, body, font, size, align, paper, paperColor, ink, deco, paper === 'gach' && color], () => Paper.letter(state)) && crisp === 'letter') crisp = '';
+      if (print(sheetMat, [state.mode === 'anh' && (state.photo?.id ?? -1), state.own && state.back?.id, to, from, body, font, size, align, paper, paperColor, ink, deco, paper === 'gach' && color], () => Paper.letter(state)) && crisp === 'letter') crisp = '';
       sheetBack.color.set(Paper.STYLE.paperColor[state.paperColor].base); hang(); press();
       dirty = true;
     }, 60);

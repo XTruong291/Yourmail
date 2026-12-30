@@ -6,6 +6,9 @@ const NOTE = 'Ai có link đều đọc được lá thư này.';
 const ERRORS = {
   400: 'Lá thư chưa có nội dung hoặc quá dài.',
   401: 'Phiên đăng nhập đã hết. Hãy đăng nhập lại.',
+  413: 'Ảnh quá nặng. Hãy thử ảnh khác.',
+  415: 'Ảnh này không đúng loại. Hãy chọn ảnh JPEG, PNG hoặc WebP.',
+  507: 'Yourmail tạm hết chỗ chứa ảnh. Thư gõ chữ, không kèm ảnh, vẫn gửi được.',
   429: 'Bạn đã gửi 20 lá thư trong 24 giờ qua. Hãy thử lại sau.',
 };
 const FAIL = 'Chưa kết nối được. Hãy kiểm tra mạng rồi thử lại.';
@@ -16,8 +19,8 @@ async function api(path, body) {
   try {
     r = await fetch('/api/letters' + path, {
       method: body === undefined ? 'GET' : 'POST',
-      headers: { Authorization: 'Bearer ' + await token(), ...(body && { 'Content-Type': 'application/json' }) },
-      body: body ? JSON.stringify(body) : undefined,
+      headers: { Authorization: 'Bearer ' + await token(), ...(body && !(body instanceof FormData) && { 'Content-Type': 'application/json' }) },
+      body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
     });
   } catch { throw new Error(FAIL); }
   if (!r.ok) throw new Error(ERRORS[r.status] ?? 'Máy chủ đang bận. Hãy thử lại sau.');
@@ -44,7 +47,9 @@ addEventListener('draft', idle);
 
 get.onclick = async () => {
   if (get.disabled) return;
-  if (!window.draft.body.trim()) { $('t-text').click(); msg.textContent = 'Hãy viết vài dòng trước khi lấy link.'; $('f-body').focus(); return; }
+  const byPhoto = window.draft.mode === 'anh';
+  if (byPhoto && !window.draft.photo) { $('t-text').click(); msg.textContent = 'Hãy chọn ảnh lá thư trước khi lấy link.'; $('photo-file').focus(); return; }
+  if (!byPhoto && !window.draft.body.trim()) { $('t-text').click(); msg.textContent = 'Hãy viết vài dòng trước khi lấy link.'; $('f-body').focus(); return; }
   const login = user ? null : signIn();
   lock(true);
   try {
@@ -55,7 +60,14 @@ get.onclick = async () => {
     msg.textContent = 'Đang tạo link…';
     const { to, from, body, color, ...rest } = window.draft;
     const style = Object.fromEntries(Object.keys(Paper.STYLE).map(k => [k, rest[k]]));
-    const { link } = await api('', { to, from, body, color, style });
+    const letter = { to, from, body: byPhoto ? '' : body, color, style };
+    const images = [...(byPhoto ? [[rest.photo.kind, rest.photo.img]] : []), ...(rest.own && rest.back ? [['paper', rest.back.img]] : [])];
+    let data = letter;
+    if (images.length) {
+      data = new FormData(); data.append('letter', JSON.stringify(letter));
+      for (const [kind, img] of images) data.append(kind, await Photo.pack(img), kind + '.jpg');
+    }
+    const { link } = await api('', data);
     $('link').value = link;
     get.hidden = true; $('result').hidden = false; msg.textContent = NOTE;
     $('copy').focus(); $('result').scrollIntoView({ block: 'nearest' });

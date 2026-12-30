@@ -63,6 +63,9 @@ export function createApp(verify = createVerifier()) {
         return json(await letters.open(env, id, uid));
       },
     }],
+    [`/api/letters/${ID}/images/(photo|ink|paper)`, {
+      GET: async (env, rq, id, kind) => letters.image(env, id, kind, await claims(env, rq).then(c => c.sub, () => null)),
+    }],
     ['/t/[^/]*', { GET: page, HEAD: page }],
   ].map(([path, methods]) => [new RegExp(`^${path}$`), methods]);
 
@@ -74,7 +77,7 @@ export function createApp(verify = createVerifier()) {
         if (!m) continue;
         if (!Object.hasOwn(methods, request.method)) return json({ error: 'method_not_allowed' }, 405);
         try {
-          return await methods[request.method](env, request, m[1]);
+          return await methods[request.method](env, request, ...m.slice(1));
         } catch (e) {
           if (e instanceof BadToken) return json({ error: 'unauthorized' }, 401);
           if (e instanceof HttpError) return json({ error: e.message }, e.status);

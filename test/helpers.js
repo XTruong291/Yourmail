@@ -25,8 +25,12 @@ export const sign = async (o = {}, head = {}, k = good) => {
 // Database thật (SQLite) chạy đúng các tệp migration, bọc theo cách gọi của D1
 const makeDb = () => {
   const db = new DatabaseSync(':memory:');
-  for (const f of ['0001_users', '0002_letters', '0003_letter_style']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
-  const DB = { prepare: sql => ({ bind: (...a) => {
+  for (const f of ['0001_users', '0002_letters', '0003_letter_style', '0004_letter_images']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  const DB = { batch: async list => {
+    db.exec('BEGIN');
+    try { const out = []; for (const s of list) out.push(await s.all()); db.exec('COMMIT'); return out; }
+    catch (e) { db.exec('ROLLBACK'); throw e; }
+  }, prepare: sql => ({ bind: (...a) => {
     const all = () => db.prepare(sql).all(Object.fromEntries(a.map((v, i) => ['?' + (i + 1), v]))).map(r => ({ ...r }));
     return { first: async () => all()[0] ?? null, all: async () => ({ results: all() }) };
   } }) };
@@ -44,9 +48,9 @@ export const setup = (opts = {}) => {
   });
   const app = createApp(verify);
   s.call = (method, path, { token, body, headers } = {}) => app.fetch(new Request('https://x.test' + path, {
-    method, body: body === undefined || typeof body === 'string' ? body : JSON.stringify(body),
-    headers: { ...(token && { Authorization: 'Bearer ' + token }), ...(body !== undefined && { 'Content-Type': 'application/json' }), ...headers },
-  }), { DB: s.DB, FIREBASE_PROJECT_ID: PROJECT, ASSETS: s.ASSETS });
+    method, body: body === undefined || typeof body === 'string' || body instanceof FormData ? body : JSON.stringify(body),
+    headers: { ...(token && { Authorization: 'Bearer ' + token }), ...(body !== undefined && !(body instanceof FormData) && { 'Content-Type': 'application/json' }), ...headers },
+  }), { DB: s.DB, FIREBASE_PROJECT_ID: PROJECT, ASSETS: s.ASSETS, IMAGE_STORE: s.store });
   s.me = token => s.call('GET', '/api/me', { token });
   return s;
 };
