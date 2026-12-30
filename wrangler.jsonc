@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "yourmail",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    // Chỉ /api/* chạy vào Worker, còn lại là tệp tĩnh
+    "run_worker_first": ["/api/*"]
+  },
+  // Không ghi database_id: wrangler tự tạo database ở lần deploy đầu tiên
+  "d1_databases": [{ "binding": "DB", "database_name": "yourmail", "migrations_dir": "migrations" }],
+  "observability": { "enabled": true }
+}
