@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Phong bì 3D</title>
+<meta name="claude:search" content="Bản demo phong bì thư 3D mở được trên web. Người xem xoay phong bì, bóc dấu sáp, rút lá thư gấp ba và đọc, hoặc tự viết thư và đổi màu phong bì. Nền tường vàng, phong bì chàm lót hoa văn gạch bông. 3D envelope opening animation, interactive letter, digital greeting card.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&family=Playwrite+VN&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="scene" aria-hidden="true"></canvas>
+
+<header>
+  <h1 id="title">Bạn có một lá thư</h1>
+  <button id="edit" class="quiet" aria-expanded="false" aria-controls="panel">Viết thư</button>
+</header>
+
+<main id="dock">
+  <p id="hint" aria-live="polite">Đang mang thư tới…</p>
+  <div class="row">
+    <button id="next" disabled>Lật phong bì</button>
+    <button id="read" class="quiet" hidden>Đọc dạng chữ</button>
+  </div>
+</main>
+
+<aside id="panel" hidden aria-label="Viết thư">
+  <div class="top"><h2>Viết thư</h2><button id="close" class="quiet">Xong</button></div>
+  <div class="two">
+    <label for="f-to">Người nhận<input id="f-to" maxlength="28" autocomplete="off"></label>
+    <label for="f-from">Người gửi<input id="f-from" maxlength="28" autocomplete="off"></label>
+  </div>
+  <label for="f-body">Nội dung thư<textarea id="f-body" rows="7" maxlength="900"></textarea></label>
+  <fieldset>
+    <legend>Màu phong bì</legend>
+    <div id="colors"></div>
+  </fieldset>
+  <p class="note">Thư chỉ lưu trên trình duyệt này, chưa được gửi đi.</p>
+</aside>
+
+<dialog id="sheet" aria-labelledby="s-to">
+  <article>
+    <h2 id="s-to"></h2>
+    <div id="s-body"></div>
+    <p id="s-from"></p>
+  </article>
+  <button id="s-close">Đóng</button>
+</dialog>
+
+<script src="three.min.js"></script>
+<script src="paper.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
