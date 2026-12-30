@@ -2,14 +2,14 @@
 const $ = id => document.getElementById(id);
 const KEY = 'phong-bi-3d';
 const SAMPLE = {
-  to: 'Linh', from: 'Minh An', color: 'cham',
+  to: 'Linh', from: 'Minh An', color: 'cham', paper: 'gach', paperColor: 'kem', scene: 'tuong',
   body: 'Hôm nay trời Hội An nắng vàng như mật. Mình đi ngang quán chè cũ, thấy cái bàn gỗ hai đứa hay ngồi vẫn còn đó.\n\nMình viết thư này chỉ để nói là mình nhớ bạn. Khi nào về, nhớ ghé mình nhé.',
 };
 const state = { ...SAMPLE };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY)) || {};
   for (const k of ['to', 'from', 'body']) if (typeof saved[k] === 'string') state[k] = saved[k];
-  if (Object.hasOwn(Paper.COLORS, saved.color)) state.color = saved.color;
+  for (const [k, all] of Object.entries({ color: Paper.COLORS, ...Paper.STYLE })) if (Object.hasOwn(all, saved[k])) state[k] = saved[k];
 } catch {}
 const save = () => {
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {}
@@ -24,6 +24,7 @@ const fillSheet = () => {
 $('read').onclick = () => { fillSheet(); $('sheet').showModal(); };
 $('s-close').onclick = () => $('sheet').close();
 
+dressPage(state);
 let scene3d = null;
 try { scene3d = startScene(state); } catch (e) { console.error(e); }
 if (!scene3d) {
@@ -44,14 +45,41 @@ for (const k of ['to', 'from', 'body']) {
   });
   f.addEventListener('focus', () => scene3d?.go(k === 'body' ? 5 : 0));
 }
-$('colors').innerHTML = Object.entries(Paper.COLORS).map(([k, c]) =>
-  `<button type="button" id="c-${k}" data-c="${k}" aria-pressed="${k === state.color}"><i style="background:${c.env}"></i>${c.name}</button>`).join('');
-$('colors').onclick = e => {
-  const b = e.target.closest('button'); if (!b) return;
-  state.color = b.dataset.c; save();
-  for (const x of $('colors').children) x.setAttribute('aria-pressed', x === b);
-  scene3d?.repaint();
+// Mỗi nhóm là một hàng nút có hình nhỏ, bấm là thấy ngay trên cảnh 3D
+const changed = () => { save(); dressPage(state); scene3d?.repaint(); };
+const choices = (box, key, all, step, thumb) => {
+  for (const [k, { name }] of Object.entries(all)) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.append(thumb(k), name); b.setAttribute('aria-pressed', k === state[key]);
+    b.onclick = () => {
+      state[key] = k;
+      for (const x of $(box).children) x.setAttribute('aria-pressed', x === b);
+      changed(); scene3d?.go(step);
+    };
+    $(box).append(b);
+  }
 };
+const dot = color => { const i = document.createElement('i'); i.style.background = color; return i; };
+choices('colors', 'color', Paper.COLORS, 0, k => dot(Paper.COLORS[k].env));
+choices('papers', 'paper', Paper.STYLE.paper, 5, k => Paper.letter({ ...state, paper: k, paperColor: 'kem', to: '…', from: '', body: '' }, .12));
+choices('paper-colors', 'paperColor', Paper.STYLE.paperColor, 5, k => dot(Paper.STYLE.paperColor[k].base));
+choices('scenes', 'scene', Paper.STYLE.scene, 0, k => Paper.backdrop(k, 168, 126));
+
+// ---------- Các mục trong bảng ----------
+const tabs = [...document.querySelectorAll('#tabs button')];
+const pickTab = t => {
+  for (const x of tabs) {
+    x.setAttribute('aria-selected', x === t); x.tabIndex = x === t ? 0 : -1;
+    $(x.getAttribute('aria-controls')).hidden = x !== t;
+  }
+};
+for (const [i, t] of tabs.entries()) {
+  t.onclick = () => pickTab(t);
+  t.onkeydown = e => {
+    const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return;
+    const n = tabs[(i + d + tabs.length) % tabs.length]; pickTab(n); n.focus();
+  };
+}
 const panel = open => {
   $('panel').hidden = !open; $('edit').hidden = open; $('dock').hidden = open;
   $('edit').setAttribute('aria-expanded', open);

@@ -2,7 +2,7 @@
 {
 const $ = id => document.getElementById(id);
 const url = '/api/letters/' + encodeURIComponent(location.pathname.split('/')[2] || '-');
-const state = { to: '', from: '', body: '', color: 'cham' };
+const state = { to: '', from: '', body: '', color: 'cham', paper: 'gach', paperColor: 'kem', scene: 'tuong' };
 let scene = null, opened = false, pending = null;
 
 // Chỉ tải Firebase nếu trình duyệt này từng đăng nhập, để người viết tự xem thư không bị tính là đã mở
@@ -63,7 +63,9 @@ async function begin() {
     return;
   }
   $('title').textContent = `${letter.to || 'Bạn'} có một lá thư`;
-  Object.assign(state, letter, { to: letter.to || 'bạn' });
+  const { style, ...rest } = letter;
+  Object.assign(state, rest, style, { to: letter.to || 'bạn' });
+  dressPage(state);
   try { scene = startScene(state, unlock); } catch (e) { console.error(e); }
   if (!scene) {
     $('scene').hidden = true; $('next').hidden = true; $('read').hidden = false;

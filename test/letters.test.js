@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { sign, setup } from './helpers.js';
+import { COLORS, STYLE } from '../src/letters.js';
 
 const LETTER = { to: 'Linh', from: 'Minh An', body: 'Mình nhớ bạn.\nVề nhé.', color: 'sen' };
 const A = await sign(), B = await sign({ sub: 'uid-2', email: 'b@example.com' });
@@ -23,7 +25,7 @@ test('gửi, xem danh sách, thu hồi đều cần đăng nhập', async () => 
 test('phong bì chỉ có tên và màu, không đánh dấu đã mở', async () => {
   const s = setup(), { id } = await sent(s), r = await s.call('GET', '/api/letters/' + id);
   assert.equal(r.headers.get('Cache-Control'), 'no-store');
-  assert.deepEqual(await r.json(), { from: 'Minh An', to: 'Linh', color: 'sen' });
+  assert.deepEqual(await r.json(), { from: 'Minh An', to: 'Linh', color: 'sen', style: null });
   assert.equal(s.rows('letters')[0].opened_at, null);
 });
 test('danh sách chỉ có thư của mình, mới nhất trước, không có nội dung', async () => {
@@ -84,4 +86,20 @@ test('trang /t/ lấy từ tệp tĩnh, có noindex và no-referrer', async () =
   assert.equal(r.status, 200); assert.deepEqual(asked, ['/letter']);
   assert.equal(r.headers.get('X-Robots-Tag'), 'noindex'); assert.equal(r.headers.get('Referrer-Policy'), 'no-referrer');
   assert.equal(r.headers.get('X-Frame-Options'), 'DENY');
+});
+test('lưu kiểu thư; chỉ nhận khóa và giá trị có thật', async () => {
+  const s = setup(), get = async style => { const { id } = await sent(s, { style }); return (await (await s.call('GET', '/api/letters/' + id)).json()).style; };
+  assert.deepEqual(await get({ paper: 'oly', paperColor: 'xanh', scene: 'dem' }), { paper: 'oly', paperColor: 'xanh', scene: 'dem' });
+  assert.deepEqual(await get({ scene: 'bien' }), { scene: 'bien' });
+  assert.equal(await get(null), null);
+  const n = s.rows('letters').length;
+  for (const style of ['dem', ['dem'], 5, { paper: 'x' }, { paper: null }, { scene: 'constructor' }, { scene: ['dem'] }, { la: 1 }, JSON.parse('{"__proto__":"gach"}')])
+    assert.equal((await send(s, { style })).status, 400, JSON.stringify(style));
+  assert.equal(s.rows('letters').length, n);
+});
+test('danh sách lựa chọn ở máy chủ khớp với trang web', () => {
+  const Paper = new Function(readFileSync(new URL('../public/paper.js', import.meta.url), 'utf8') + ';return Paper')();
+  const same = (a, b) => assert.deepEqual(Object.keys(a).sort(), [...b].sort());
+  same(Paper.COLORS, COLORS); same(Paper.STYLE, Object.keys(STYLE));
+  for (const k in STYLE) same(Paper.STYLE[k], STYLE[k]);
 });

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>Yourmail</title>
 <meta name="description" content="Viết thư, bỏ vào phong bì 3D và gửi cho người bạn thương.">
+<meta name="theme-color" content="#f2b430">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&family=Playwrite+VN&display=swap">
@@ -43,15 +44,37 @@
 
 <aside id="panel" hidden aria-label="Viết thư">
   <div class="top"><h2>Viết thư</h2><button id="close" class="quiet">Xong</button></div>
+  <div id="tabs" role="tablist" aria-label="Các mục">
+    <button type="button" role="tab" id="t-text" aria-controls="p-text" aria-selected="true">Nội dung</button>
+    <button type="button" role="tab" id="t-back" aria-controls="p-back" aria-selected="false" tabindex="-1">Nền</button>
+  </div>
+  <div id="fields">
+  <div id="p-text" role="tabpanel" aria-labelledby="t-text">
   <div class="two">
     <label for="f-to">Người nhận<input id="f-to" maxlength="28" autocomplete="off"></label>
     <label for="f-from">Người gửi<input id="f-from" maxlength="28" autocomplete="off"></label>
   </div>
   <label for="f-body">Nội dung thư<textarea id="f-body" rows="7" maxlength="900"></textarea></label>
-  <fieldset>
-    <legend>Màu phong bì</legend>
-    <div id="colors"></div>
-  </fieldset>
+    <fieldset>
+      <legend>Màu phong bì</legend>
+      <div id="colors" class="choices"></div>
+    </fieldset>
+  </div>
+  <div id="p-back" role="tabpanel" aria-labelledby="t-back" hidden>
+    <fieldset>
+      <legend>Mẫu giấy</legend>
+      <div id="papers" class="choices tall"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Màu giấy</legend>
+      <div id="paper-colors" class="choices"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Cảnh phía sau</legend>
+      <div id="scenes" class="choices tall"></div>
+    </fieldset>
+  </div>
+  </div>
   <button id="get-link">Lấy link</button>
   <p id="send-msg" class="note" role="status"></p>
   <div id="result" hidden>

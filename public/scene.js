@@ -1,6 +1,16 @@
 {
 // ---------- Cảnh 3D ----------
-// state: {to, from, body, color}. unlock (chỉ ở trang đọc): lấy nội dung thư trước khi bóc,
+// Đổi màu nền và màu chữ của trang theo phông nền đang chọn
+function dressPage(state) {
+  const { base, on } = Paper.STYLE.scene[state.scene], css = document.documentElement.style;
+  css.setProperty('--wall', base); css.setProperty('--on', on);
+  const dark = on === '#ffffff'; // nền tối: viền sáng cho nút chính và khung chọn bàn phím
+  css.setProperty('--ring', dark ? '#ffffff73' : 'transparent'); css.setProperty('--focus', dark ? '#ffc7bd' : 'var(--red)');
+  document.querySelector('meta[name=theme-color]').content = base;
+}
+window.dressPage = dressPage;
+
+// state: {to, from, body, color, paper, paperColor, scene}. unlock (chỉ ở trang đọc): lấy nội dung thư trước khi bóc,
 // trả true nếu được phép bóc.
 function startScene(state, unlock) {
   const $ = id => document.getElementById(id);
@@ -39,7 +49,7 @@ function startScene(state, unlock) {
   const repeat = (t, n = 1) => { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(n, n); return t; };
 
   // Tường và bóng lá
-  const wall = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: tex(Paper.wall()) }));
+  const wall = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial());
   const shade = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShadowMaterial({ color: '#7a3f05', opacity: .42 }));
   shade.receiveShadow = true;
   const leaf = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: tex(Paper.leaves()), transparent: true, opacity: .26, depthWrite: false }));
@@ -156,6 +166,16 @@ function startScene(state, unlock) {
   for (const [g, parent] of [[slice(1, 0), sheet], [slice(2, PH / 2), hingeT], [slice(0, -PH / 2), hingeB]]) leafs.push(mesh(g, sheetMat, parent), mesh(g, sheetBack, parent, false));
 
   // ---------- Vẽ lại giấy ----------
+  let hung = '';
+  const hang = () => {
+    const kind = state.scene, k = min(1, 1024 / max(view.w, view.h)) * min(dpr, 1.5);
+    const w = Math.round(view.w * k), h = Math.round(view.h * k);
+    const key = kind === 'tuong' ? kind : [kind, w, h].join();
+    if (key === hung) return;
+    hung = key; swap(wall.material, Paper.backdrop(kind, w, h));
+    const [col, dark] = Paper.STYLE.scene[kind].shadow;
+    shade.material.color.set(col); shade.material.opacity = dark; leaf.visible = kind === 'tuong';
+  };
   const swap = (m, c, wrapIt) => { m.map?.dispose(); m.map = wrapIt ? repeat(tex(c)) : tex(c); m.needsUpdate = true; };
   let stale = 0;
   // Khi phóng to thì vẽ lại mặt giấy đang xem ở độ phân giải cao, về cỡ thường thì trả lại bộ nhớ
@@ -177,6 +197,7 @@ function startScene(state, unlock) {
       envMat.color.set(c.env); flapOut.color.set(c.env); flapIn.color.set(c.env);
       envSide.color.set(c.env).multiplyScalar(.86);
       swap(liner, Paper.tile(c.tile), true); swap(frontMat, Paper.front(state)); swap(sheetMat, Paper.letter(state));
+      sheetBack.color.set(Paper.STYLE.paperColor[state.paperColor].base); hang();
       crisp = ''; dirty = true;
     }, 60);
   };
@@ -297,6 +318,7 @@ function startScene(state, unlock) {
     want.b = open ? (side ? 30 : 14) : $('dock').offsetHeight + 14;
     gl.setPixelRatio(dpr); gl.setSize(view.w, view.h, false);
     cam.aspect = view.w / view.h; cam.updateProjectionMatrix(); keep(aim); keep(now); dirty = true;
+    if (hung) hang();
   };
   addEventListener('resize', layout);
 

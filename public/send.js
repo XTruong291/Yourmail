@@ -38,14 +38,13 @@ const idle = () => {
 };
 // Trong lúc gửi thì khóa bản nháp, để link luôn đúng với thư đang thấy
 const lock = on => {
-  get.disabled = on; $('colors').inert = on;
-  for (const k of ['f-to', 'f-from', 'f-body']) $(k).readOnly = on;
+  get.disabled = on; $('fields').inert = on;
 };
 addEventListener('draft', idle);
 
 get.onclick = async () => {
   if (get.disabled) return;
-  if (!window.draft.body.trim()) { msg.textContent = 'Hãy viết vài dòng trước khi lấy link.'; $('f-body').focus(); return; }
+  if (!window.draft.body.trim()) { $('t-text').click(); msg.textContent = 'Hãy viết vài dòng trước khi lấy link.'; $('f-body').focus(); return; }
   const login = user ? null : signIn();
   lock(true);
   try {
@@ -54,8 +53,8 @@ get.onclick = async () => {
       if (problem !== '') { idle(); if (problem) msg.textContent = problem; return; }
     }
     msg.textContent = 'Đang tạo link…';
-    const { to, from, body, color } = window.draft;
-    const { link } = await api('', { to, from, body, color });
+    const { to, from, body, color, paper, paperColor, scene } = window.draft;
+    const { link } = await api('', { to, from, body, color, style: { paper, paperColor, scene } });
     $('link').value = link;
     get.hidden = true; $('result').hidden = false; msg.textContent = NOTE;
     $('copy').focus(); $('result').scrollIntoView({ block: 'nearest' });
