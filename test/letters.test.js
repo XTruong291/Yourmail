@@ -91,10 +91,10 @@ test('lưu kiểu thư; chỉ nhận khóa và giá trị có thật', async () 
   const s = setup(), get = async style => { const { id } = await sent(s, { style }); return (await (await s.call('GET', '/api/letters/' + id)).json()).style; };
   assert.deepEqual(await get({ paper: 'oly', paperColor: 'xanh', scene: 'dem' }), { paper: 'oly', paperColor: 'xanh', scene: 'dem' });
   assert.deepEqual(await get({ scene: 'bien' }), { scene: 'bien' });
-  assert.deepEqual(await get({ ink: 'nau', stamp: 'meo', sealColor: 'vang', sealMark: 'chu', deco: 'tet' }), { ink: 'nau', stamp: 'meo', sealColor: 'vang', sealMark: 'chu', deco: 'tet' });
+  assert.deepEqual(await get({ font: 'mem', size: 'lon', align: 'giua', ink: 'nau', stamp: 'meo', sealColor: 'vang', sealMark: 'chu', deco: 'tet' }), { font: 'mem', size: 'lon', align: 'giua', ink: 'nau', stamp: 'meo', sealColor: 'vang', sealMark: 'chu', deco: 'tet' });
   assert.equal(await get(null), null);
   const n = s.rows('letters').length;
-  for (const style of ['dem', ['dem'], 5, { paper: 'x' }, { ink: 'trang' }, { sealMark: 'A' }, { deco: 1 }, { paper: null }, { scene: 'constructor' }, { scene: ['dem'] }, { la: 1 }, JSON.parse('{"__proto__":"gach"}')])
+  for (const style of ['dem', ['dem'], 5, { paper: 'x' }, { ink: 'trang' }, { font: 'Arial' }, { size: 60 }, { sealMark: 'A' }, { deco: 1 }, { paper: null }, { scene: 'constructor' }, { scene: ['dem'] }, { la: 1 }, JSON.parse('{"__proto__":"gach"}')])
     assert.equal((await send(s, { style })).status, 400, JSON.stringify(style));
   assert.equal(s.rows('letters').length, n);
 });

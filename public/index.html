@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#f2b430">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&family=Playwrite+VN&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&family=Playwrite+VN&family=Dancing+Script&family=Patrick+Hand&family=Mali&family=Pangolin&family=Charm&family=Sriracha&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -46,6 +46,7 @@
   <div class="top"><h2>Viết thư</h2><button id="close" class="quiet">Xong</button></div>
   <div id="tabs" role="tablist" aria-label="Các mục">
     <button type="button" role="tab" id="t-text" aria-controls="p-text" aria-selected="true">Nội dung</button>
+    <button type="button" role="tab" id="t-hand" aria-controls="p-hand" aria-selected="false" tabindex="-1">Chữ</button>
     <button type="button" role="tab" id="t-back" aria-controls="p-back" aria-selected="false" tabindex="-1">Nền</button>
     <button type="button" role="tab" id="t-deco" aria-controls="p-deco" aria-selected="false" tabindex="-1">Trang trí</button>
   </div>
@@ -56,6 +57,24 @@
     <label for="f-from">Người gửi<input id="f-from" maxlength="28" autocomplete="off"></label>
   </div>
   <label for="f-body">Nội dung thư<textarea id="f-body" rows="7" maxlength="900"></textarea></label>
+  </div>
+  <div id="p-hand" role="tabpanel" aria-labelledby="t-hand" hidden>
+    <fieldset>
+      <legend>Kiểu chữ</legend>
+      <div id="fonts" class="choices"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Cỡ chữ</legend>
+      <div id="sizes" class="choices"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Căn dòng</legend>
+      <div id="aligns" class="choices"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Màu mực</legend>
+      <div id="inks" class="choices"></div>
+    </fieldset>
   </div>
   <div id="p-back" role="tabpanel" aria-labelledby="t-back" hidden>
     <fieldset>
@@ -75,10 +94,6 @@
     <fieldset>
       <legend>Bộ phối sẵn</legend>
       <div id="presets" class="choices"></div>
-    </fieldset>
-    <fieldset>
-      <legend>Màu mực</legend>
-      <div id="inks" class="choices"></div>
     </fieldset>
     <fieldset>
       <legend>Hình dán trên thư</legend>

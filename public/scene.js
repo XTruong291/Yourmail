@@ -205,16 +205,30 @@ function startScene(state, unlock) {
     if (side) paint(side, FINE_K);
     crisp = side; dirty = true;
   };
+  // Đợi phông viết tay tải xong rồi mới vẽ, quá 3 giây thì vẽ tạm bằng phông dự phòng
+  const loaded = new Map();
+  const loadFont = kind => {
+    if (!loaded.has(kind)) loaded.set(kind, document.fonts ? document.fonts.load(Paper.hand({ font: kind }, 40), 'Gửi ạếữđ').catch(() => {}) : Promise.resolve());
+    return loaded.get(kind);
+  };
+  let turn = 0;
   const repaint = () => {
     clearTimeout(stale);
-    stale = setTimeout(() => {
+    const mine = ++turn;
+    stale = setTimeout(async () => {
+      const kind = state.font, late = loadFont(kind);
+      if (printed.size) {
+        const slow = await Promise.race([late, new Promise(r => setTimeout(r, 3000, 'slow'))]) === 'slow';
+        if (slow) late.then(() => { printed.clear(); repaint(); });
+        if (mine !== turn) return;
+      }
       const c = Paper.COLORS[state.color];
       envMat.color.set(c.env); flapOut.color.set(c.env); flapIn.color.set(c.env);
       envSide.color.set(c.env).multiplyScalar(.86);
-      const { to, from, body, color, paper, paperColor, ink, deco, stamp } = state;
+      const { to, from, body, color, paper, paperColor, ink, deco, stamp, font, size, align } = state;
       print(liner, [color], () => Paper.tile(c.tile), true);
-      if (print(frontMat, [to, from, color, stamp], () => Paper.front(state)) && crisp === 'front') crisp = '';
-      if (print(sheetMat, [to, from, body, paper, paperColor, ink, deco, paper === 'gach' && color], () => Paper.letter(state)) && crisp === 'letter') crisp = '';
+      if (print(frontMat, [to, from, color, stamp, font], () => Paper.front(state)) && crisp === 'front') crisp = '';
+      if (print(sheetMat, [to, from, body, font, size, align, paper, paperColor, ink, deco, paper === 'gach' && color], () => Paper.letter(state)) && crisp === 'letter') crisp = '';
       sheetBack.color.set(Paper.STYLE.paperColor[state.paperColor].base); hang(); press();
       dirty = true;
     }, 60);
@@ -471,7 +485,7 @@ function startScene(state, unlock) {
 
   layout(); Object.assign(inset, want); repaint();
   const fonts = document.fonts
-    ? Promise.all([document.fonts.load(`400 40px ${Paper.HAND}`, 'Gửi ạếữ'), document.fonts.load(`600 30px ${Paper.SANS}`, 'Người'), document.fonts.load(`700 30px ${Paper.SANS}`, 'ữ')]).catch(() => {})
+    ? Promise.all([loadFont(state.font), document.fonts.load(`600 30px ${Paper.SANS}`, 'Người'), document.fonts.load(`700 30px ${Paper.SANS}`, 'ữ')]).catch(() => {})
     : Promise.resolve();
   fonts.then(() => { printed.clear(); pressed = ''; repaint(); });
   label(); layout(); requestAnimationFrame(tick);

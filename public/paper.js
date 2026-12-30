@@ -1,6 +1,5 @@
 // Mọi hình in trên giấy đều vẽ bằng canvas: mặt trước, lá thư, hoa văn lót, tem, dấu sáp.
 const Paper = (() => {
-  const HAND = '"Playwrite VN","Segoe Print",cursive';
   const SANS = '"Be Vietnam Pro",system-ui,sans-serif';
   const COLORS = {
     cham: { name: 'Chàm', env: '#1f4f73', ink: '#ffffff', tile: ['#f6efe0', '#1f4f73', '#c4281c', '#e9a51f'] },
@@ -17,6 +16,15 @@ const Paper = (() => {
   // Phông nền: base là màu nền trang, shadow là màu và độ đậm của bóng đổ, on là màu chữ trên nền.
   const INK = '#14303d';
   const STYLE = {
+    // scale: chỉnh cỡ để các kiểu chữ trông to ngang nhau
+    font: {
+      thanh: { name: 'Nét thanh', base: 'Playwrite VN', scale: 1 }, mem: { name: 'Mềm mại', base: 'Dancing Script', scale: 1.4 },
+      but: { name: 'Bút bi', base: 'Patrick Hand', scale: 1.36 }, tron: { name: 'Tròn trịa', base: 'Mali', scale: 1.12 },
+      net: { name: 'Hồn nhiên', base: 'Pangolin', scale: 1.24 }, co: { name: 'Bút lông', base: 'Charm', scale: 1.32 },
+      tho: { name: 'Phóng khoáng', base: 'Sriracha', scale: 1.22 },
+    },
+    size: { vua: { name: 'Vừa', base: 60 }, nho: { name: 'Nhỏ', base: 48 }, lon: { name: 'Lớn', base: 78 } },
+    align: { trai: { name: 'Căn trái' }, giua: { name: 'Căn giữa' } },
     paper: {
       gach: { name: 'Gạch bông' }, tron: { name: 'Trơn' }, ke: { name: 'Kẻ dòng' },
       oly: { name: 'Ô ly' }, cu: { name: 'Giấy cũ' }, hoa: { name: 'Hoa' },
@@ -57,10 +65,10 @@ const Paper = (() => {
   const DEFAULTS = Object.fromEntries(Object.entries(STYLE).map(([k, all]) => [k, Object.keys(all)[0]]));
   // Bộ phối sẵn: bấm một lần là đổi hết
   const PRESETS = {
-    tet: { name: 'Tết', color: 'do', paper: 'tron', paperColor: 'vang', ink: 'man', scene: 'dao', stamp: 'tet', sealColor: 'vang', sealMark: 'hoa', deco: 'tet' },
-    tiec: { name: 'Sinh nhật', color: 'nga', paper: 'ke', paperColor: 'trang', ink: 'xanh', scene: 'troi', stamp: 'banh', sealColor: 'hong', sealMark: 'sao', deco: 'tiec' },
-    yeu: { name: 'Tình yêu', color: 'sen', paper: 'tron', paperColor: 'hong', ink: 'man', scene: 'dem', stamp: 'tim', sealColor: 'do', sealMark: 'tim', deco: 'tim' },
-    camon: { name: 'Cảm ơn', color: 'luc', paper: 'tron', paperColor: 'kem', ink: 'reu', scene: 'kraft', stamp: 'sen', sealColor: 'vang', sealMark: 'hoa', deco: 'sen' },
+    tet: { name: 'Tết', color: 'do', paper: 'tron', paperColor: 'vang', font: 'co', size: 'vua', align: 'trai', ink: 'man', scene: 'dao', stamp: 'tet', sealColor: 'vang', sealMark: 'hoa', deco: 'tet' },
+    tiec: { name: 'Sinh nhật', color: 'nga', paper: 'ke', paperColor: 'trang', font: 'net', size: 'vua', align: 'trai', ink: 'xanh', scene: 'troi', stamp: 'banh', sealColor: 'hong', sealMark: 'sao', deco: 'tiec' },
+    yeu: { name: 'Tình yêu', color: 'sen', paper: 'tron', paperColor: 'hong', font: 'mem', size: 'vua', align: 'trai', ink: 'man', scene: 'dem', stamp: 'tim', sealColor: 'do', sealMark: 'tim', deco: 'tim' },
+    camon: { name: 'Cảm ơn', color: 'luc', paper: 'tron', paperColor: 'kem', font: 'thanh', size: 'vua', align: 'trai', ink: 'reu', scene: 'kraft', stamp: 'sen', sealColor: 'vang', sealMark: 'hoa', deco: 'sen' },
     dau: { name: 'Như ban đầu', color: 'cham', ...DEFAULTS },
   };
   // Số ngẫu nhiên cố định, để hình không nhảy mỗi lần vẽ lại
@@ -100,9 +108,11 @@ const Paper = (() => {
     return out;
   }
 
-  function fitText(g, text, size, width) {
-    g.font = `400 ${size}px ${HAND}`;
-    while (size > 18 && g.measureText(text).width > width) g.font = `400 ${--size}px ${HAND}`;
+  // Phông viết tay theo cỡ chung; chưa tải được thì dùng phông dự phòng của máy
+  const hand = (s, size) => { const f = STYLE.font[s.font]; return `400 ${size * f.scale}px "${f.base}","Segoe Print",cursive`; };
+  function fitText(g, s, text, size, width) {
+    g.font = hand(s, size);
+    while (size > 18 && g.measureText(text).width > width) g.font = hand(s, --size);
   }
 
   function noise() {
@@ -357,8 +367,8 @@ const Paper = (() => {
     g.fillStyle = p.env; g.fillRect(0, 0, W, H);
     g.fillStyle = p.ink; g.textBaseline = 'alphabetic';
     g.font = `600 30px ${SANS}`; g.globalAlpha = .85; g.fillText('Người gửi', 90, 120); g.fillText('Người nhận', 620, 600); g.globalAlpha = 1;
-    fitText(g, s.from, 50, 700); g.fillText(s.from, 90, 205);
-    fitText(g, s.to, 88, 800); g.fillText(s.to, 620, 735);
+    fitText(g, s, s.from, 50, 700); g.fillText(s.from, 90, 205);
+    fitText(g, s, s.to, 88, 800); g.fillText(s.to, 620, 735);
     g.globalAlpha = .5; g.fillRect(620, 790, 800, 3); g.fillRect(620, 890, 520, 3); g.globalAlpha = 1;
     stamp(g, W - 310, 70, 230, 290, s.stamp);
     postmark(g, W - 420, 300, p.ink);
@@ -434,20 +444,22 @@ const Paper = (() => {
   function letter(s, k) {
     const W = 1400, H = 1980, M = 120, [c, g] = make(W, H, k), ink = STYLE.ink[s.ink].base;
     g.textBaseline = 'alphabetic';
-    let size = 60, lines, lh, room;
+    let size = STYLE.size[s.size].base, lines, lh, room;
     do {
       size -= 2; lh = size * 1.95; room = H - 300 - lh * 4;
-      g.font = `400 ${size}px ${HAND}`; lines = wrap(g, s.body, W - 2 * M);
+      g.font = hand(s, size); lines = wrap(g, s.body, W - 2 * M);
     } while (size > 24 && lines.length * lh > room);
     const y0 = 215;
     sheet(g, s, W, H, M, y0, lh); decorate(g, s, W, H);
     g.fillStyle = ink;
-    fitText(g, `Gửi ${s.to},`, size * 1.12, W - 2 * M); g.fillText(`Gửi ${s.to},`, M, y0);
-    g.font = `400 ${size}px ${HAND}`;
+    const mid = s.align === 'giua', X = mid ? W / 2 : M;
+    if (mid) g.textAlign = 'center';
+    fitText(g, s, `Gửi ${s.to},`, size * 1.12, W - 2 * M); g.fillText(`Gửi ${s.to},`, X, y0);
+    g.font = hand(s, size);
     const max = Math.floor(room / lh);
-    lines.slice(0, max).forEach((l, i) => g.fillText(i === max - 1 && lines.length > max ? l + '…' : l, M, y0 + lh * (i + 2)));
-    g.textAlign = 'right'; fitText(g, s.from, size * 1.12, 700);
-    g.fillText(s.from, W - M, y0 + lh * (Math.min(lines.length, max) + 3));
+    lines.slice(0, max).forEach((l, i) => g.fillText(i === max - 1 && lines.length > max ? l + '…' : l, X, y0 + lh * (i + 2)));
+    g.textAlign = mid ? 'center' : 'right'; fitText(g, s, s.from, size * 1.12, 700);
+    g.fillText(s.from, mid ? X : W - M, y0 + lh * (Math.min(lines.length, max) + 3));
     // nếp gấp
     for (const y of [H / 3, H * 2 / 3]) {
       const k = g.createLinearGradient(0, y - 34, 0, y + 34);
@@ -620,5 +632,5 @@ const Paper = (() => {
     return c;
   }
 
-  return { COLORS, STYLE, DEFAULTS, PRESETS, thumb, initial, SANS, HAND, noise, tile, front, letter, seal, backdrop, leaves };
+  return { COLORS, STYLE, DEFAULTS, PRESETS, thumb, initial, SANS, hand, noise, tile, front, letter, seal, backdrop, leaves };
 })();

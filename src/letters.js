@@ -3,6 +3,9 @@
 export const COLORS = ['cham', 'sen', 'nga', 'do', 'luc', 'oai', 'kraft', 'den'];
 // Thư không có kiểu, hoặc thiếu khóa nào, thì trang web dùng giao diện mặc định cho khóa đó
 export const STYLE = {
+  font: ['thanh', 'mem', 'but', 'tron', 'net', 'co', 'tho'],
+  size: ['vua', 'nho', 'lon'],
+  align: ['trai', 'giua'],
   paper: ['gach', 'tron', 'ke', 'oly', 'cu', 'hoa'],
   paperColor: ['kem', 'trang', 'hong', 'xanh', 'vang'],
   scene: ['tuong', 'dem', 'bien', 'kraft', 'dao', 'phan', 'troi', 'la', 'dem-tron'],

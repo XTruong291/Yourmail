@@ -59,6 +59,11 @@ const choices = (box, key, all, step, thumb) => {
 };
 const dot = color => { const i = document.createElement('i'); i.style.background = color; return i; };
 choices('colors', 'color', Paper.COLORS, 0, k => dot(Paper.COLORS[k].env));
+// Tên kiểu chữ viết bằng chính kiểu chữ đó; trình duyệt chỉ tải phông khi mục này hiện ra
+const word = (text, k) => { const e = document.createElement('b'); e.textContent = text; e.style.font = Paper.hand({ font: k }, 19); return e; };
+choices('fonts', 'font', Paper.STYLE.font, 5, k => word('Thương', k));
+choices('sizes', 'size', Paper.STYLE.size, 5, () => '');
+choices('aligns', 'align', Paper.STYLE.align, 5, () => '');
 choices('papers', 'paper', Paper.STYLE.paper, 5, k => Paper.letter({ ...state, paper: k, paperColor: 'kem', to: '…', from: '', body: '' }, .12));
 choices('paper-colors', 'paperColor', Paper.STYLE.paperColor, 5, k => dot(Paper.STYLE.paperColor[k].base));
 choices('scenes', 'scene', Paper.STYLE.scene, 0, k => Paper.backdrop(k, 168, 126));
