@@ -1,3 +1,4 @@
+(window.built ??= []).push('2.8');
 // Trang người nhận mở thư. Nội dung chỉ được tải khi người đọc bóc thư.
 {
 const $ = id => document.getElementById(id);
@@ -43,6 +44,11 @@ async function load() {
       const img = await picture(await p.blob());
       if (kind === 'paper') { state.back = { id: 1, img }; state.own = true; }
       else { state.photo = { id: 1, kind, img }; state.mode = 'anh'; document.body.classList.add('by-photo'); $('read').textContent = 'Xem ảnh thư'; }
+    }));
+    state.memories = await Promise.all((letter.memories ?? []).map(async (m, i) => {
+      const p = await fetch(`${url}/images/memory${i}`, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+      if (!p.ok) throw new Error('HTTP ' + p.status);
+      return { ...m, id: i, img: await picture(await p.blob()) };
     }));
     state.body = letter.body;
     opened = true; hint(scene ? before : ''); scene?.repaint();

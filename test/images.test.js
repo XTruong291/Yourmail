@@ -79,3 +79,49 @@ test('lưu ảnh lỗi thì lá thư cũng không được lưu', async () => {
   assert.equal((await send(s, [['photo', pic()]])).status, 503);
   assert.equal(s.rows('letters').length, 0);
 });
+
+const about = (n, o) => Array.from({ length: n }, () => ({ frame: 'polaroid', caption: 'Hội An', ...o }));
+test('ảnh kỷ niệm: đúng thứ tự, khung và lời ghi, chỉ xem được khi thư đã bóc', async () => {
+  const s = setup(), a = pic(JPEG, 300 * 1024), b = pic(PNG);
+  const memories = [{ frame: 'tim', caption: ' Đà\nLạt ' }, { frame: 'phim', caption: '' }];
+  const id = await made(s, [['memory1', b], ['memory0', a]], { body: 'Chào', memories });
+  assert.equal((await view(s, id, 'memory0')).status, 404);
+  assert.equal((await view(s, id, 'memory0', await sign())).status, 200);
+  assert.ok(!('memories' in await (await s.call('GET', '/api/letters/' + id)).json()));
+  assert.deepEqual(await (await s.call('POST', `/api/letters/${id}/open`)).json(), { body: 'Chào', memories: [{ frame: 'tim', caption: 'Đà Lạt' }, { frame: 'phim', caption: '' }] });
+  assert.deepEqual(new Uint8Array(await (await view(s, id, 'memory0')).arrayBuffer()), a);
+  assert.equal((await view(s, id, 'memory1')).headers.get('content-type'), 'image/png');
+  for (const k of ['memory2', 'memory3', 'memory']) assert.equal((await view(s, id, k)).status, 404);
+  await s.call('POST', `/api/letters/${id}/revoke`, { token: await sign() });
+  assert.equal((await view(s, id, 'memory0')).status, 404);
+  assert.equal((await view(s, id, 'memory0', await sign())).status, 404);
+});
+test('từ chối ảnh kỷ niệm sai, và không lưu gì cả', async () => {
+  const s = setup(), body = 'Chào', m = i => ['memory' + i, pic()];
+  const cases = [
+    [[m(0)], about(1, { frame: 'vang' }), 400], [[m(0)], about(1, { frame: undefined }), 400], [[m(0)], about(1, { frame: ['tim'] }), 400],
+    [[m(0)], about(1, { caption: 'a'.repeat(61) }), 400], [[m(0)], about(1, { caption: 5 }), 400], [[m(0)], [null], 400], [[m(0)], 'x', 400],
+    [[m(0), m(1), m(2), m(3)], about(4), 400], [[m(0), m(1), m(2)], about(4), 400], [[m(0)], undefined, 400], [[], about(1), 400], [[m(1)], about(1), 400], [[m(0), m(0)], about(2), 400],
+    [[['memory0', 'chữ']], about(1), 400], [[['memory0', new TextEncoder().encode('<svg>')]], about(1), 415], [[['memory0', pic(JPEG, 300 * 1024 + 1)]], about(1), 413],
+  ];
+  for (const [parts, memories, status] of cases) assert.equal((await send(s, parts, { body, memories })).status, status, JSON.stringify(memories) + parts.length);
+  assert.equal((await send(s, [m(0)], { memories: about(1) })).status, 400); // thư trống
+  assert.equal((await s.call('POST', '/api/letters', { token: await sign(), body: letter({ body, memories: about(1) }) })).status, 400);
+  assert.equal(s.rows('letters').length + s.rows('letter_memories').length, 0);
+  assert.equal((await send(s, [m(0)], { body, memories: about(1, { caption: 'a'.repeat(60) }) })).status, 201);
+});
+test('ảnh kỷ niệm và ảnh thư dùng chung một trần dung lượng', async () => {
+  const s = setup({ store: 7000 });
+  await made(s, [['photo', pic()], ['memory0', pic()]], { memories: about(1) });
+  await made(s, [['memory0', pic()]], { body: 'Chào', memories: about(1) });
+  assert.equal((await send(s, [['memory0', pic()]], { body: 'Chào', memories: about(1) })).status, 507);
+  assert.equal((await send(s, [['photo', pic()]])).status, 507);
+  assert.equal(s.rows('letters').length, 2);
+});
+test('đủ mọi loại ảnh ở cỡ lớn nhất vẫn gửi được; lưu hỏng thì không còn gì', async () => {
+  const s = setup(), all = [['photo', pic(JPEG, 700 * 1024)], ['paper', pic(JPEG, 700 * 1024)], ...[0, 1, 2].map(i => ['memory' + i, pic(JPEG, 300 * 1024)])];
+  await made(s, all, { memories: about(3) });
+  s.db.exec("CREATE TRIGGER hong BEFORE INSERT ON letter_memories BEGIN SELECT RAISE(ABORT, 'hỏng'); END");
+  assert.equal((await send(s, all, { memories: about(3) })).status, 503);
+  assert.deepEqual([s.rows('letters').length, s.rows('letter_images').length], [1, 2]);
+});

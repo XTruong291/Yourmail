@@ -1,3 +1,4 @@
+(window.built ??= []).push('2.8');
 {
 // ---------- Cảnh 3D ----------
 // Đổi màu nền và màu chữ của trang theo phông nền đang chọn
@@ -13,6 +14,17 @@ window.dressPage = dressPage;
 // Hộp đọc thư không cần 3D: chữ thường, hoặc chính tấm ảnh nếu thư viết tay
 window.fillSheet = state => {
   const $ = id => document.getElementById(id), box = $('s-body');
+  // Ảnh kỷ niệm đứng sau chữ, lời ghi là chữ thật để ai cũng đọc được
+  $('s-from').parentNode.querySelector('.prints')?.remove();
+  if (state.memories?.length) {
+    const all = document.createElement('div'); all.className = 'prints';
+    for (const m of state.memories) {
+      const f = document.createElement('figure'), c = Paper.print({ ...m, caption: '' }, state, .6), t = document.createElement('figcaption');
+      c.setAttribute('role', 'img'); c.setAttribute('aria-label', m.caption || 'Ảnh kỷ niệm');
+      t.textContent = m.caption; t.setAttribute('aria-hidden', 'true'); f.append(c, t); all.append(f);
+    }
+    $('s-from').after(all);
+  }
   $('s-to').textContent = `Gửi ${state.to},`; $('s-from').textContent = state.from;
   if (state.mode !== 'anh') { box.textContent = state.body; return; }
   box.textContent = state.photo ? '' : 'Chưa có ảnh lá thư.';
@@ -200,6 +212,58 @@ function startScene(state, unlock) {
   const leafs = [];
   for (const [g, parent] of [[slice(1, 0), sheet], [slice(2, PH / 2), hingeT], [slice(0, -PH / 2), hingeB]]) leafs.push(mesh(g, sheetMat, parent), mesh(g, sheetBack, parent, false));
 
+  // Ảnh kỷ niệm: nằm hé sau lá thư, xòe ra khi xem ảnh, hoặc một tấm đưa lại gần
+  const prints = [], MW = 1, MH = 1.2, printGeo = new T.PlaneGeometry(MW, MH);
+  let album = false, gaze = -1, sink = 0;
+  const dropPrint = p => { root.remove(p.m); p.m.material.map?.dispose(); p.m.material.dispose(); };
+  const dressPrints = () => {
+    const all = state.memories ?? [];
+    while (prints.length > all.length) dropPrint(prints.pop());
+    all.forEach((m, i) => {
+      const p = prints[i] ??= { m: new T.Mesh(printGeo, new T.MeshBasicMaterial({ transparent: true, alphaTest: .01 })), key: '', at: null };
+      if (!p.m.parent) root.add(p.m);
+      const key = [m.id ?? i, m.frame, m.caption, state.font, state.ink, ready].join('|');
+      if (p.key !== key) { p.key = key; swap(p.m.material, Paper.print(m, state, .8)); }
+    });
+    if (!all.length) album = false;
+    gaze = min(gaze, all.length - 1);
+  };
+  const spots = () => {
+    const unit = max(FRAMES[5][0] / max(120, view.w - inset.r), FRAMES[5][1] / max(120, view.h - inset.t - inset.b));
+    const aw = (view.w - inset.r) * unit, ah = (view.h - inset.t - inset.b) * unit, wide = aw > ah * 1.1, n = prints.length;
+    const fan = i => {
+      const turn = [.07, -.06, .05][i];
+      if (n === 1) { const s = min(aw * .84, ah * .78); return [0, 0, s, turn * .6]; }
+      if (wide) { const s = min(aw * .92 / n, ah * .72); return [(i - (n - 1) / 2) * s * 1.02, [.12, -.1, .1][i], s, turn]; }
+      const s = min(aw * .62, ah / (n + .3)), side = (aw - s) * .42;
+      return [i % 2 ? side : -side, ((n - 1) / 2 - i) * (ah - s * 1.2) / (n - 1) * .97, s, turn];
+    };
+    return { floor: -(ah / 2 + inset.b * unit) - LH / 2 - 1.2, at: i => {
+      if (album) {
+        const [x, y, s, r] = fan(i);
+        if (gaze < 0) return { x, y, z: 1.2 + i * .04, s, r, d: 1 };
+        return i === gaze ? { x: 0, y: 0, z: 1.5, s: min(aw * .94, ah * .82), r: 0, d: 1 } : { x, y, z: 1 + i * .04, s: s * .9, r, d: .45 };
+      }
+      if (wide) return { ...[{ x: -2.2, y: 1.35, r: .13 }, { x: 2.25, y: .35, r: -.1 }, { x: -2.15, y: -1.3, r: -.07 }][i], z: .94 - i * .03, s: 1.9, d: 1 };
+      return { ...[{ x: -1, r: .1 }, { x: 1.05, r: -.09 }, { x: .05, r: .03 }][i], y: min(2.75, ah / 2 - .7), z: .94 - i * .03, s: 1.7, d: 1 };
+    } };
+  };
+  // Trả về true khi ảnh còn đang chuyển động
+  const movePrints = dt => {
+    if (!prints.length) { sink = 0; return false; }
+    const k = calm.matches ? 1 : 1 - Math.exp(-dt * 6), { floor, at } = spots(), seen = P > 4.7;
+    const fall = album ? floor : 0; let busy = abs(fall - sink) > .004; sink = busy ? lerp(sink, fall, k) : fall;
+    prints.forEach((p, i) => {
+      p.m.visible = seen;
+      if (!seen) { p.at = null; return; }
+      const to = at(i);
+      p.at ??= calm.matches ? to : { x: to.x * .4, y: to.y * .45, z: to.z, s: to.s * .9, r: 0, d: 1 }; // chui ra từ sau tờ giấy
+      for (const n in to) { if (abs(to[n] - p.at[n]) > .003) { p.at[n] = lerp(p.at[n], to[n], k); busy = true; } else p.at[n] = to[n]; }
+      p.m.position.set(p.at.x, p.at.y, p.at.z); p.m.rotation.z = p.at.r; p.m.scale.setScalar(p.at.s); p.m.material.color.setScalar(p.at.d); p.m.renderOrder = Math.round(p.at.z * 100);
+    });
+    return busy;
+  };
+
   // ---------- Vẽ lại giấy ----------
   let hung = '';
   const hang = () => {
@@ -219,7 +283,7 @@ function startScene(state, unlock) {
     if (printed.get(m) === key) return false;
     printed.set(m, key); swap(m, draw(), wrapIt); return true;
   };
-  let stale = 0;
+  let stale = 0, ready = 0;
   // Khi phóng to thì vẽ lại mặt giấy đang xem ở độ phân giải cao, về cỡ thường thì trả lại bộ nhớ
   const FINE_K = min(1.6, gl.capabilities.maxTextureSize / 1980);
   let crisp = '';
@@ -246,7 +310,7 @@ function startScene(state, unlock) {
       const kind = state.font, late = loadFont(kind);
       if (printed.size) {
         const slow = await Promise.race([late, new Promise(r => setTimeout(r, 3000, 'slow'))]) === 'slow';
-        if (slow) late.then(() => { printed.clear(); repaint(); });
+        if (slow) late.then(() => { ready++; printed.clear(); repaint(); });
         if (mine !== turn) return;
       }
       const c = Paper.COLORS[state.color];
@@ -256,7 +320,7 @@ function startScene(state, unlock) {
       print(liner, [color], () => Paper.tile(c.tile), true);
       if (print(frontMat, [to, from, color, stamp, font], () => Paper.front(state)) && crisp === 'front') crisp = '';
       if (print(sheetMat, [state.mode === 'anh' && (state.photo?.id ?? -1), state.own && state.back?.id, to, from, body, font, size, align, paper, paperColor, ink, deco, paper === 'gach' && color], () => Paper.letter(state)) && crisp === 'letter') crisp = '';
-      sheetBack.color.set(Paper.STYLE.paperColor[state.paperColor].base); hang(); press(); dressEffects();
+      sheetBack.color.set(Paper.STYLE.paperColor[state.paperColor].base); hang(); press(); dressEffects(); dressPrints(); if ($('album')) label();
       dirty = true;
     }, 60);
   };
@@ -349,9 +413,9 @@ function startScene(state, unlock) {
 
     // phong bì lùi xuống khi thư tiến ra
     const away = ease(clamp(u * 1.5));
-    env.position.set(0, -4.4 * away, -1.6 * away); env.rotation.x = -.35 * away;
+    env.position.set(0, -4.4 * away + sink * .6, -1.6 * away); env.rotation.x = -.35 * away;
     const come = ease(clamp(u * 1.25));
-    sheet.position.set(0, lerp(lerp(-.46, 2.62, rise), 0, come), lerp(-.03, 1.1, come));
+    sheet.position.set(0, lerp(lerp(-.46, 2.62, rise), 0, come) + sink, lerp(-.03, 1.1, come));
     sheet.rotation.x = -.12 * sin(PI * come);
     const oT = ease(clamp((u - .3) / .6)), oB = ease(clamp((u - .45) / .55));
     hingeT.rotation.x = lerp(PI * .991, .045, oT);
@@ -443,9 +507,17 @@ function startScene(state, unlock) {
     5: ['', 'Gấp thư lại', 0],
   };
   const label = () => {
-    const s = STEP[goal] || STEP[1];
+    const s = [...STEP[goal] || STEP[1]], n = state.memories?.length ?? 0;
+    if (goal === 5 && album) {
+      const m = state.memories[gaze];
+      s[0] = m ? `Ảnh ${gaze + 1}/${n}${m.caption ? ': ' + m.caption : ''}` : 'Chạm vào ảnh để xem gần.'; s[1] = 'Đọc lại thư';
+    }
     $('hint').textContent = s[0]; $('hint').hidden = !s[0]; $('next').textContent = s[1]; $('next').disabled = false;
-    $('read').hidden = goal !== 5;
+    $('read').hidden = goal !== 5 || album;
+    if ($('album')) {
+      $('album').hidden = goal !== 5 || !n || (album && n < 2 && gaze === 0);
+      $('album').textContent = !album ? 'Xem ảnh' : gaze < 0 ? 'Xem gần' : 'Ảnh tiếp theo';
+    }
     want.b = !$('panel') || $('panel').hidden ? $('dock').offsetHeight + 14 : want.b;
     keep(aim); dirty = true;
   };
@@ -453,6 +525,7 @@ function startScene(state, unlock) {
   let queue = [], rest = 0;
   const go = async (n, jump, auto) => {
     if (!auto) queue = [];
+    album = false; gaze = -1;
     if (n !== goal) unzoom();
     if (n > 1 && unlock && !(await unlock())) return;
     // chỉ viết dần khi thư vừa được rút ra, không viết lại lúc đang soạn
@@ -464,7 +537,22 @@ function startScene(state, unlock) {
   };
   // Diễn lại từ đầu cho người viết xem thử
   const play = () => { go(0); P = yaw = pitch = 0; boom = -1; queue = [1, 3, 5]; rest = .5; dirty = true; };
-  $('next').onclick = () => go((STEP[goal] || STEP[1])[2]);
+  // Xem ảnh: i < 0 là xòe tất cả, còn lại là đưa một tấm lại gần
+  const show = (i = -1) => {
+    if (goal !== 5 || !state.memories?.length) return;
+    const n = state.memories.length; showAll(); unzoom(); album = true; gaze = i < 0 ? -1 : i % n; label();
+  };
+  const shut = () => { unzoom(); album = false; gaze = -1; label(); };
+  // Khi đang soạn: tới thẳng chỗ xem ảnh
+  const display = i => { go(5, true).then(() => { if (state.memories?.length) show(i); }); };
+  if ($('album')) $('album').onclick = () => show(album ? gaze + 1 : -1);
+  addEventListener('keydown', e => {
+    const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key], n = state.memories?.length;
+    if (!album || !n || document.querySelector('dialog[open]') || e.target.closest?.('input,textarea,[role=tab],#panel')) return;
+    if (d) { e.preventDefault(); show(gaze < 0 ? (d > 0 ? 0 : n - 1) : (gaze + d + n) % n); }
+    else if (e.key === 'Escape') gaze < 0 ? shut() : show(-1);
+  });
+  $('next').onclick = () => album ? shut() : go((STEP[goal] || STEP[1])[2]);
 
   // ---------- Kéo, chạm, vuốt ----------
   const ray = new T.Raycaster(), pt = new T.Vector2();
@@ -515,6 +603,7 @@ function startScene(state, unlock) {
     if (!drag.moved) return;
     // thư đã mở và đang phóng to: kéo để di chuyển trên trang giấy
     if (reading() && aim.s < .99) { aim.x -= dx * aim.s; aim.y -= dy * aim.s; keep(aim); Object.assign(now, aim); dirty = true; return; }
+    if (album) { drag.dx = e.clientX - drag.x0; return; }
     if (drag.pull) P = 3 + clamp((drag.y0 - e.clientY) / (view.h * .32));
     else pitch = clamp(pitch + dy * .004, -.5, .5);
     const f = P > 1 ? .003 : .009;
@@ -527,6 +616,15 @@ function startScene(state, unlock) {
     if (pinch) { pinch = null; return; }
     if (!drag || e.pointerId !== drag.id) return;
     const d = drag; drag = null;
+    if (album) {
+      const n = prints.length;
+      if (d.moved) { if (gaze >= 0 && n > 1 && abs(d.dx) > 40) show((gaze + (d.dx < 0 ? 1 : -1) + n) % n); return; }
+      if (e.type !== 'pointerup') return;
+      pt.set(e.clientX / view.w * 2 - 1, 1 - e.clientY / view.h * 2); ray.setFromCamera(pt, cam);
+      const found = ray.intersectObjects(prints.map(p => p.m))[0], i = prints.findIndex(p => p.m === found?.object);
+      if (gaze >= 0) show(i >= 0 && i !== gaze ? i : -1); else if (i >= 0) show(i);
+      return;
+    }
     if (d.moved) {
       if (d.pull) go(P > 3.28 ? 5 : 3);
       else if (P <= 1 && goal <= 1) { yaw += clamp(vYaw * .16, -.6, .6); settle(); }
@@ -564,6 +662,7 @@ function startScene(state, unlock) {
       P = back ? max(goal, P - v) : min(goal, P + v); moving = true;
       if (paperBits && was < 1.3 && P >= 1.3 && !calm.matches) boom = clock;
     } else if (queue.length && P === goal && (rest -= dt) < 0) { rest = .45; go(queue.shift(), false, true); }
+    if (movePrints(dt)) moving = true;
     if (paperBits && boom >= 0) { if (clock - boom < 2.4) moving = true; else boom = -1; }
     if (quill.uPen.value >= 0 && P > 4.9) {
       quill.uPen.value += dt * penEnd / penTime; moving = true;
@@ -584,10 +683,10 @@ function startScene(state, unlock) {
   const fonts = document.fonts
     ? Promise.all([loadFont(state.font), document.fonts.load(`600 30px ${Paper.SANS}`, 'Người'), document.fonts.load(`700 30px ${Paper.SANS}`, 'ữ')]).catch(() => {})
     : Promise.resolve();
-  fonts.then(() => { printed.clear(); pressed = ''; repaint(); });
+  fonts.then(() => { printed.clear(); pressed = ''; ready++; repaint(); });
   label(); layout(); requestAnimationFrame(tick);
   showZoom();
-  return { go, play, repaint, layout, unzoom, get p() { return P; }, get zoom() { return { ...now, z: 1 / now.s }; } };
+  return { go, play, display, get look() { return [album, gaze]; }, repaint, layout, unzoom, get p() { return P; }, get zoom() { return { ...now, z: 1 / now.s }; } };
 }
 window.startScene = startScene;
 }

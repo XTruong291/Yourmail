@@ -1,3 +1,4 @@
+(window.built ??= []).push('2.8');
 // Xử lý ảnh ngay trên máy người viết: đọc tệp, cắt phẳng tờ giấy, tách nét mực, nén lại.
 // Ảnh gửi đi luôn được vẽ lại từ đầu nên không còn thông tin vị trí của ảnh gốc.
 const Photo = (() => {
@@ -109,13 +110,13 @@ const Photo = (() => {
   }
 
   // Nén JPEG tới khi vừa giới hạn
-  async function pack(src) {
+  async function pack(src, limit = LIMIT) {
     for (let k = 1; k > .3; k *= .8) {
       const c = k === 1 ? src : make(src.width * k, src.height * k);
       if (c !== src) c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
       for (const q of [.86, .74, .6]) {
         const b = await new Promise(r => c.toBlob(r, 'image/jpeg', q));
-        if (b && b.size <= LIMIT) return b;
+        if (b && b.size <= limit) return b;
       }
     }
     throw new Error('Không nén được ảnh này. Hãy thử ảnh khác.');
@@ -160,5 +161,43 @@ const Photo = (() => {
     });
   }
 
-  return { load, open, crop, flatten, study, ink, pack, turn };
+  // ---------- Cắt theo tỉ lệ khung ảnh kỷ niệm ----------
+  // look: {x, y} là tâm phần giữ lại (0 đến 1), z là độ phóng
+  const part = (src, ratio, { x, y, z }) => {
+    const w = Math.min(src.width, src.height * ratio) / z, h = w / ratio;
+    return [Math.min(src.width - w, Math.max(0, x * src.width - w / 2)), Math.min(src.height - h, Math.max(0, y * src.height - h / 2)), w, h];
+  };
+  function cut(src, ratio, look) {
+    const [x, y, w, h] = part(src, ratio, look), k = Math.min(1, 1000 / Math.max(w, h)), c = make(w * k, h * k);
+    c.getContext('2d').drawImage(src, x, y, w, h, 0, 0, c.width, c.height);
+    return c;
+  }
+  // Trả về {src, look}, hoặc null nếu người viết thôi
+  function trim(src, ratio, from = { x: .5, y: .5, z: 1 }) {
+    const $ = id => document.getElementById(id), box = $('trim'), view = $('trim-view'), zoom = $('trim-zoom');
+    let look = { ...from }, grab = null;
+    const draw = () => {
+      const h = Math.min(Math.max(150, innerHeight - 330), Math.min(innerWidth - 80, 460) / ratio);
+      view.width = h * ratio * 2; view.height = h * 2; view.style.width = h * ratio + 'px'; view.style.height = h + 'px';
+      const [x, y, w, H] = part(src, ratio, look);
+      look.x = (x + w / 2) / src.width; look.y = (y + H / 2) / src.height; // kéo quá mép thì dừng ở mép
+      view.getContext('2d').drawImage(src, x, y, w, H, 0, 0, view.width, view.height);
+    };
+    const move = (dx, dy) => { const [, , w, h] = part(src, ratio, look); look.x += dx * w / src.width; look.y += dy * h / src.height; draw(); };
+    zoom.value = look.z; zoom.oninput = () => { look.z = +zoom.value; draw(); };
+    view.onpointerdown = e => { try { view.setPointerCapture(e.pointerId); } catch {} grab = [e.clientX, e.clientY]; };
+    view.onpointermove = e => { if (!grab) return; const r = view.getBoundingClientRect(); move((grab[0] - e.clientX) / r.width, (grab[1] - e.clientY) / r.height); grab = [e.clientX, e.clientY]; };
+    view.onpointerup = view.onpointercancel = () => { grab = null; };
+    view.onkeydown = e => { const m = { ArrowLeft: [-.04, 0], ArrowRight: [.04, 0], ArrowUp: [0, -.04], ArrowDown: [0, .04] }[e.key]; if (m) { e.preventDefault(); move(...m); } };
+    $('trim-turn').onclick = () => { src = turn(src); look = { x: .5, y: .5, z: look.z }; draw(); };
+    addEventListener('resize', draw); draw(); box.showModal();
+    return new Promise(done => {
+      let result = null;
+      $('trim-ok').onclick = () => { result = { src, look }; box.close(); };
+      $('trim-no').onclick = () => box.close();
+      box.onclose = () => { removeEventListener('resize', draw); done(result); };
+    });
+  }
+
+  return { cut, trim, load, open, crop, flatten, study, ink, pack, turn };
 })();

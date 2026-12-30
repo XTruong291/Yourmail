@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { sign, setup } from './helpers.js';
-import { COLORS, STYLE } from '../src/letters.js';
+import { COLORS, FRAMES, STYLE } from '../src/letters.js';
 
 const LETTER = { to: 'Linh', from: 'Minh An', body: 'Mình nhớ bạn.\nVề nhé.', color: 'sen' };
 const A = await sign(), B = await sign({ sub: 'uid-2', email: 'b@example.com' });
@@ -99,12 +99,20 @@ test('lưu kiểu thư; chỉ nhận khóa và giá trị có thật', async () 
   assert.equal(s.rows('letters').length, n);
 });
 test('danh sách lựa chọn ở máy chủ khớp với trang web', () => {
-  const Paper = new Function(readFileSync(new URL('../public/paper.js', import.meta.url), 'utf8') + ';return Paper')();
+  const window = {}, Paper = new Function('window', readFileSync(new URL('../public/paper.js', import.meta.url), 'utf8') + ';return Paper')(window);
   const same = (a, b) => assert.deepEqual(Object.keys(a).sort(), [...b].sort());
-  same(Paper.COLORS, COLORS); same(Paper.STYLE, Object.keys(STYLE));
+  same(Paper.FRAMES, FRAMES); same(Paper.COLORS, COLORS); same(Paper.STYLE, Object.keys(STYLE));
   for (const k in STYLE) same(Paper.STYLE[k], STYLE[k]);
   for (const { name, color, ...style } of Object.values(Paper.PRESETS)) {
     assert.ok(name && COLORS.includes(color)); same(style, Object.keys(STYLE));
     for (const k in style) assert.ok(STYLE[k].includes(style[k]), k);
   }
+});
+
+test('mọi tệp giao diện cùng một số phiên bản', () => {
+  const read = f => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8');
+  const v = /data-v="([^"]+)"/.exec(read('index.html'))[1];
+  assert.equal(/data-v="([^"]+)"/.exec(read('letter.html'))[1], v);
+  assert.equal(/--v:([^;]+);/.exec(read('style.css'))[1], v);
+  for (const f of ['paper', 'scene', 'photo', 'app', 'read']) assert.equal(/built \?\?= \[\]\)\.push\('([^']+)'\)/.exec(read(f + '.js'))[1], v, f);
 });

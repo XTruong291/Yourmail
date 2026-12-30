@@ -60,12 +60,13 @@ get.onclick = async () => {
     msg.textContent = 'Đang tạo link…';
     const { to, from, body, color, ...rest } = window.draft;
     const style = Object.fromEntries(Object.keys(Paper.STYLE).map(k => [k, rest[k]]));
-    const letter = { to, from, body: byPhoto ? '' : body, color, style };
+    const letter = { to, from, body: byPhoto ? '' : body, color, style, memories: rest.memories.map(m => ({ frame: m.frame, caption: m.caption })) };
     const images = [...(byPhoto ? [[rest.photo.kind, rest.photo.img]] : []), ...(rest.own && rest.back ? [['paper', rest.back.img]] : [])];
     let data = letter;
-    if (images.length) {
+    if (images.length || rest.memories.length) {
       data = new FormData(); data.append('letter', JSON.stringify(letter));
       for (const [kind, img] of images) data.append(kind, await Photo.pack(img), kind + '.jpg');
+      for (const [i, m] of rest.memories.entries()) data.append('memory' + i, await Photo.pack(m.img, 250 * 1024), `memory${i}.jpg`);
     }
     const { link } = await api('', data);
     $('link').value = link;

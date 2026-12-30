@@ -1,3 +1,4 @@
+(window.built ??= []).push('2.8');
 // Mọi hình in trên giấy đều vẽ bằng canvas: mặt trước, lá thư, hoa văn lót, tem, dấu sáp.
 const Paper = (() => {
   const SANS = '"Be Vietnam Pro",system-ui,sans-serif';
@@ -629,6 +630,62 @@ const Paper = (() => {
   }
 
   // Hình nhỏ trên các nút chọn
+  // ---------- Ảnh kỷ niệm ----------
+  // photo: chỗ đặt ảnh [x, y, rộng, cao] trên tấm 1000 x 1200, tính cả lề trong suốt 30; cap: giữa dòng ghi chú
+  const FRAMES = {
+    polaroid: { name: 'Polaroid', photo: [90, 90, 820, 820], cap: 1035 },
+    tem: { name: 'Viền tem', photo: [110, 110, 780, 800], cap: 1035 },
+    phim: { name: 'Cuộn phim', photo: [160, 80, 680, 850], cap: 1040, light: true },
+    bang: { name: 'Băng dính', photo: [75, 105, 850, 810], cap: 1035 },
+    go: { name: 'Khung gỗ', photo: [135, 135, 730, 770], cap: 1050, plate: true },
+    tim: { name: 'Trái tim', photo: [70, 60, 860, 860], cap: 1060, plate: true },
+  };
+  // m: {frame, caption, img}; s: lấy kiểu chữ và màu mực của lá thư. Chỗ trống ngoài khung là trong suốt.
+  function print(m, s, k = 1) {
+    const W = 1000, H = 1200, [c, g] = make(W, H, k), f = FRAMES[m.frame], [x, y, w, h] = f.photo, rnd = dice(7);
+    const lift = on => { g.shadowColor = on ? '#2a1a0a66' : 'transparent'; g.shadowBlur = on ? 22 * k : 0; g.shadowOffsetY = on ? 8 * k : 0; };
+    const card = (col, a = 30, b = 30, cw = W - 60, ch = H - 60, r = 6) => { lift(true); g.fillStyle = col; g.beginPath(); g.roundRect(a, b, cw, ch, r); g.fill(); lift(false); };
+    const photo = () => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.fillStyle = '#e9e4d8'; g.fillRect(x, y, w, h); if (m.img) place(g, m.img, x, y, w, h, true); g.restore(); };
+    if (m.frame === 'polaroid') { card('#fffefa'); photo(); g.strokeStyle = '#00000022'; g.lineWidth = 3; g.strokeRect(x, y, w, h); }
+    else if (m.frame === 'tem') {
+      // khoét răng cưa quanh mép rồi mới đổ bóng
+      const [t, q] = make(W, H, k); q.fillStyle = '#fff8e8'; q.fillRect(40, 40, W - 80, H - 80); q.globalCompositeOperation = 'destination-out';
+      const nx = 18, ny = 22;
+      for (let i = 0; i <= nx; i++) for (const b of [40, H - 40]) { q.beginPath(); q.arc(40 + (W - 80) * i / nx, b, 16, 0, 7); q.fill(); }
+      for (let i = 0; i <= ny; i++) for (const a of [40, W - 40]) { q.beginPath(); q.arc(a, 40 + (H - 80) * i / ny, 16, 0, 7); q.fill(); }
+      lift(true); g.drawImage(t, 0, 0, W, H); lift(false); photo();
+      g.strokeStyle = '#c4281c'; g.lineWidth = 5; g.strokeRect(x - 14, y - 14, w + 28, h + 28);
+    } else if (m.frame === 'phim') {
+      card('#1d1b1a'); photo(); g.fillStyle = '#f3ead6';
+      for (const a of [62, W - 122]) for (let i = 0; i < 12; i++) { g.beginPath(); g.roundRect(a, 66 + i * 91, 60, 48, 10); g.fill(); }
+    } else if (m.frame === 'bang') {
+      card('#ffffff', 45, 75, W - 90, H - 105); photo();
+      for (const [a, b, turn] of [[150, 95, -.5], [W - 150, 95, .5]]) {
+        g.save(); g.translate(a, b); g.rotate(turn); g.globalAlpha = .88; g.fillStyle = '#f2b8a8'; g.fillRect(-135, -38, 270, 76);
+        g.fillStyle = '#ffffff'; g.globalAlpha = .5; for (let i = -120; i < 135; i += 34) g.fillRect(i, -38, 12, 76); g.restore();
+      }
+    } else if (m.frame === 'go') {
+      card('#9a6233'); g.save(); g.beginPath(); g.rect(30, 30, W - 60, H - 60); g.clip();
+      for (let i = 0; i < 130; i++) { g.globalAlpha = .1 + .16 * rnd(); g.fillStyle = rnd() < .6 ? '#5f3716' : '#d9a469'; const b = 30 + rnd() * (H - 60); g.fillRect(30 + rnd() * 500, b, 200 + rnd() * 740, 2 + rnd() * 5); }
+      g.restore(); g.lineWidth = 8; g.strokeStyle = '#6b3f1c'; g.strokeRect(42, 42, W - 84, H - 84);
+      g.fillStyle = '#fbf6ea'; g.fillRect(x - 32, y - 32, w + 64, h + 64); g.lineWidth = 6; g.strokeStyle = '#4d2b10'; g.strokeRect(x - 32, y - 32, w + 64, h + 64); photo();
+    } else {
+      const shape = r => { g.save(); g.translate(x + w / 2, y + h * .53); g.scale(r, r * 1.05); heart(g); g.restore(); };
+      lift(true); g.fillStyle = '#fffefa'; shape(465); g.fill(); lift(false);
+      g.save(); shape(425); g.clip(); g.fillStyle = '#f3d6d6'; g.fillRect(x, y, w, h); if (m.img) place(g, m.img, x, y, w, h, true); g.restore();
+    }
+    const text = m.caption?.trim();
+    if (text) {
+      let size = 78, lines;
+      do { size -= 2; g.font = hand(s, size); lines = wrap(g, text, f.plate ? 700 : 780); } while (size > 34 && (lines.length > 2 || lines.length * size * 1.6 > 165));
+      const lh = size * 1.6;
+      if (f.plate) { const wide = Math.max(...lines.map(l => g.measureText(l).width)) + 80; card('#fff8e8', (W - wide) / 2, f.cap - lines.length * lh / 2 - 4, wide, lines.length * lh + 8, 8); }
+      g.fillStyle = f.light ? '#fff6e2' : STYLE.ink[s.ink].base; g.textAlign = 'center'; g.textBaseline = 'middle';
+      lines.forEach((l, i) => g.fillText(l, W / 2, f.cap + (i - (lines.length - 1) / 2) * lh));
+    }
+    return c;
+  }
+
   function thumb(key, kind) {
     const [c, g] = make(168, 126);
     g.fillStyle = key === 'deco' ? STYLE.paperColor.kem.base : '#e9e4d6'; g.fillRect(0, 0, 168, 126);
@@ -672,5 +729,5 @@ const Paper = (() => {
     return c;
   }
 
-  return { COLORS, STYLE, DEFAULTS, PRESETS, thumb, initial, SANS, hand, noise, tile, fleck, front, letter, seal, backdrop, leaves };
+  return { COLORS, STYLE, DEFAULTS, PRESETS, FRAMES, print, thumb, initial, SANS, hand, noise, tile, fleck, front, letter, seal, backdrop, leaves };
 })();

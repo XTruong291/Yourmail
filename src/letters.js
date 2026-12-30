@@ -21,6 +21,10 @@ export const STYLE = {
 const MAX_NAME = 28, MAX_BODY = 900, MAX_BYTES = 16 * 1024;
 // Ảnh nằm trong D1 nên phải có trần: mỗi ảnh 700 KB, tất cả ảnh 300 MB (base64 trong D1 chiếm hơn khoảng một phần ba)
 const IMAGES = ['photo', 'ink', 'paper'], MAX_IMAGE = 700 * 1024, MAX_STORE = 300 * 1024 * 1024;
+// Ảnh kỷ niệm: tối đa ba tấm, tên phần trong form là memory0, memory1, memory2
+export const FRAMES = ['polaroid', 'tem', 'phim', 'bang', 'go', 'tim'];
+const MAX_MEMORIES = 3, MAX_MEMORY = 300 * 1024, MAX_CAPTION = 60;
+const USED = '(SELECT coalesce(sum(size), 0) FROM letter_images) + (SELECT coalesce(sum(size), 0) FROM letter_memories)';
 const PER_DAY = 20, DAY = 24 * 60 * 60 * 1000;
 
 export class HttpError extends Error {
@@ -61,14 +65,14 @@ const fromBase64 = s => Uint8Array.fromBase64 ? Uint8Array.fromBase64(s) : Uint8
 // Thư chữ gửi bằng JSON. Thư có ảnh gửi bằng form: phần "letter" là JSON, mỗi ảnh một phần theo tên loại.
 async function readLetter(request) {
   const type = request.headers.get('Content-Type') ?? '';
-  if (/^application\/json\s*(;|$)/i.test(type)) return { input: parse(await (await readBytes(request, MAX_BYTES)).text()), images: [] };
+  if (/^application\/json\s*(;|$)/i.test(type)) return { input: parse(await (await readBytes(request, MAX_BYTES)).text()), images: [], prints: [] };
   if (!/^multipart\/form-data\s*;/i.test(type)) throw new HttpError(415, 'json_only');
-  const raw = await readBytes(request, 2 * MAX_IMAGE + 2 * MAX_BYTES);
+  const raw = await readBytes(request, 2 * MAX_IMAGE + MAX_MEMORIES * MAX_MEMORY + 2 * MAX_BYTES);
   const bad = () => { throw new HttpError(400, 'invalid_letter'); };
   let form;
   try { form = await new Response(raw, { headers: { 'Content-Type': type } }).formData(); } catch { bad(); }
   let input;
-  const images = [];
+  const images = [], prints = [];
   for (const [kind, v] of form) {
     if (kind === 'letter') {
       if (input !== undefined || typeof v !== 'string') bad();
@@ -76,22 +80,23 @@ async function readLetter(request) {
       input = parse(v);
       continue;
     }
-    if (!IMAGES.includes(kind) || typeof v === 'string' || images.some(i => i.kind === kind)) bad();
-    if (v.size > MAX_IMAGE) throw new HttpError(413, 'too_large');
+    const slot = /^memory[0-2]$/.test(kind) ? +kind.at(-1) : -1;
+    if (!(IMAGES.includes(kind) || slot >= 0) || typeof v === 'string' || [...images, ...prints].some(i => i.kind === kind)) bad();
+    if (v.size > (slot < 0 ? MAX_IMAGE : MAX_MEMORY)) throw new HttpError(413, 'too_large');
     const bytes = new Uint8Array(await v.arrayBuffer());
-    images.push({ kind, type: imageType(bytes), size: bytes.length, data: toBase64(bytes) });
+    (slot < 0 ? images : prints).push({ kind, slot, type: imageType(bytes), size: bytes.length, data: toBase64(bytes) });
   }
   if (images.filter(i => i.kind !== 'paper').length > 1) bad();
-  return { input, images };
+  return { input, images, prints };
 }
 
-function check(input, images) {
+function check(input, images, prints) {
   const bad = () => { throw new HttpError(400, 'invalid_letter'); };
   if (!input || typeof input !== 'object') bad();
-  const name = v => {
+  const name = (v, max = MAX_NAME) => {
     if (typeof v !== 'string') bad();
     const s = v.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
-    return s.length <= MAX_NAME ? s : bad();
+    return s.length <= max ? s : bad();
   };
   if (typeof input.body !== 'string') bad();
   const body = input.body.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '');
@@ -106,30 +111,41 @@ function check(input, images) {
       style[k] = v;
     }
   }
-  return { to: name(input.to), from: name(input.from), body, color: input.color, style: style && JSON.stringify(style) };
+  // Mỗi ảnh kỷ niệm phải có đúng một khung và lời ghi, theo cùng thứ tự
+  const about = input.memories ?? [];
+  if (!Array.isArray(about) || about.length !== prints.length || about.length > MAX_MEMORIES) bad();
+  const memories = about.map((m, slot) => {
+    const print = prints.find(p => p.slot === slot);
+    if (!print || !m || typeof m !== 'object' || !FRAMES.includes(m.frame)) bad();
+    return { ...print, frame: m.frame, caption: name(m.caption ?? '', MAX_CAPTION) };
+  });
+  return { memories, to: name(input.to), from: name(input.from), body, color: input.color, style: style && JSON.stringify(style) };
 }
 
 const link = (request, id) => new URL('/t/' + id, request.url).href;
 
 export async function create(env, request, user) {
-  const { input, images } = await readLetter(request);
-  const l = check(input, images), id = newId(), now = Date.now();
+  const { input, images, prints } = await readLetter(request);
+  const l = check(input, images, prints), id = newId(), now = Date.now();
   // Giới hạn nằm ngay trong câu INSERT nên nhiều yêu cầu cùng lúc cũng không vượt được
-  const size = images.reduce((n, i) => n + i.size, 0), room = env.IMAGE_STORE ?? MAX_STORE;
+  const size = [...images, ...l.memories].reduce((n, i) => n + i.size, 0), room = env.IMAGE_STORE ?? MAX_STORE;
   const letter = env.DB.prepare(
     `INSERT INTO letters (id, user_id, sender_name, recipient_name, body, envelope_color, created_at, style)
      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?10
      WHERE (SELECT count(*) FROM letters WHERE user_id = ?2 AND created_at > ?8) < ?9
-       AND (?11 = 0 OR (SELECT coalesce(sum(size), 0) FROM letter_images) + ?11 <= ?12)
+       AND (?11 = 0 OR ${USED} + ?11 <= ?12)
      RETURNING id`
   ).bind(id, user.id, l.from, l.to, l.body, l.color, now, now - DAY, PER_DAY, l.style, size, room);
   // batch là một giao dịch: thư và ảnh cùng được lưu, hoặc không gì được lưu
   const [{ results: [row] }] = await env.DB.batch([letter, ...images.map(i => env.DB.prepare(
     `INSERT INTO letter_images (letter_id, kind, type, size, data)
      SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM letters WHERE id = ?1)`
-  ).bind(id, i.kind, i.type, i.size, i.data))]);
+  ).bind(id, i.kind, i.type, i.size, i.data)), ...l.memories.map(m => env.DB.prepare(
+    `INSERT INTO letter_memories (letter_id, slot, frame, caption, type, size, data)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE EXISTS (SELECT 1 FROM letters WHERE id = ?1)`
+  ).bind(id, m.slot, m.frame, m.caption, m.type, m.size, m.data))]);
   if (!row) {
-    const { used } = await env.DB.prepare('SELECT coalesce(sum(size), 0) AS used FROM letter_images').bind().first();
+    const { used } = await env.DB.prepare(`SELECT ${USED} AS used`).bind().first();
     throw size && used + size > room ? new HttpError(507, 'images_full') : new HttpError(429, 'daily_limit');
   }
   return { id, link: link(request, id) };
@@ -169,17 +185,21 @@ export async function open(env, id, uid) {
      WHERE id = ?1 AND status = 'sent' RETURNING body`
   ).bind(id, uid ?? null, Date.now()).first();
   if (!row) throw new HttpError(404, 'not_found');
-  const { results } = await env.DB.prepare('SELECT kind FROM letter_images WHERE letter_id = ?1').bind(id).all();
-  return results.length ? { ...row, images: results.map(r => r.kind) } : row;
+  const [images, memories] = await env.DB.batch([
+    env.DB.prepare('SELECT kind FROM letter_images WHERE letter_id = ?1').bind(id),
+    env.DB.prepare('SELECT frame, caption FROM letter_memories WHERE letter_id = ?1 ORDER BY slot').bind(id),
+  ]).then(all => all.map(r => r.results));
+  return { ...row, ...(images.length && { images: images.map(r => r.kind) }), ...(memories.length && { memories }) };
 }
 
 // Ảnh theo đúng luật của nội dung: chỉ xem được khi thư đã bóc, hoặc là người viết, và thư chưa bị thu hồi
 export async function image(env, id, kind, uid) {
+  const memory = kind.startsWith('memory');
   const row = await env.DB.prepare(
-    `SELECT i.type, i.data FROM letter_images i JOIN letters l ON l.id = i.letter_id
-     WHERE l.id = ?1 AND i.kind = ?2 AND l.status = 'sent'
+    `SELECT i.type, i.data FROM ${memory ? 'letter_memories' : 'letter_images'} i JOIN letters l ON l.id = i.letter_id
+     WHERE l.id = ?1 AND i.${memory ? 'slot' : 'kind'} = ?2 AND l.status = 'sent'
        AND (l.opened_at IS NOT NULL OR l.user_id = (SELECT id FROM users WHERE firebase_uid = ?3))`
-  ).bind(id, kind, uid ?? null).first();
+  ).bind(id, memory ? +kind.at(-1) : kind, uid ?? null).first();
   if (!row) throw new HttpError(404, 'not_found');
   return new Response(fromBase64(row.data), { headers: {
     'Content-Type': row.type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',

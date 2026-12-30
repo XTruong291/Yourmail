@@ -1,3 +1,4 @@
+(window.built ??= []).push('2.8');
 {
 const $ = id => document.getElementById(id);
 const KEY = 'phong-bi-3d';
@@ -8,7 +9,7 @@ const SAMPLE = {
 const MODES = { chu: { name: 'Gõ chữ' }, anh: { name: 'Ảnh thư viết tay' } };
 const KINDS = { photo: { name: 'Giữ ảnh gốc' }, ink: { name: 'Chỉ lấy nét mực' } };
 const TINTS = { goc: { name: 'Màu mực thật' }, mau: { name: 'Theo màu mực ở mục Chữ' } };
-const state = { ...SAMPLE };
+const state = { ...SAMPLE, memories: [] };
 let lost = {};
 try {
   const saved = JSON.parse(localStorage.getItem(KEY)) || {};
@@ -19,8 +20,8 @@ try {
 } catch {}
 const save = () => {
   // Ảnh quá lớn để cất vào bản nháp, chỉ ghi là đã từng có
-  const { photo, back, own, ...rest } = state;
-  try { localStorage.setItem(KEY, JSON.stringify({ ...rest, had: { photo: !!photo, back: !!back } })); } catch {}
+  const { photo, back, own, memories, ...rest } = state;
+  try { localStorage.setItem(KEY, JSON.stringify({ ...rest, had: { photo: !!photo, back: !!back, memories: memories.length > 0 } })); } catch {}
   dispatchEvent(new Event('draft'));
 };
 
@@ -44,7 +45,7 @@ for (const k of ['to', 'from', 'body']) {
   const f = $('f-' + k);
   f.value = state[k];
   f.addEventListener('input', () => {
-    state[k] = f.value; save(); count();
+    state[k] = f.value.slice(0, f.maxLength); save(); count(); // bộ gõ tiếng Việt có thể vượt maxlength
     $('title').textContent = `${state.to || 'Bạn'} có một lá thư`;
     scene3d?.repaint();
   });
@@ -116,6 +117,53 @@ const LOST = 'Tải lại trang làm mất ảnh đã chọn. Hãy chọn lại 
 if (lost.photo) say('photo-msg', LOST);
 if (lost.back) say('own-msg', LOST);
 
+// ---------- Ảnh kỷ niệm ----------
+// Mỗi tấm: {id, src, look, frame, caption, img}; img là phần đã cắt theo khung
+let held = 0;
+const ratio = frame => { const [, , w, h] = Paper.FRAMES[frame].photo; return w / h; };
+const recut = m => { m.img = Photo.cut(m.src, ratio(m.frame), m.look); m.id = ++serial; };
+const frameButtons = Object.entries(Paper.FRAMES).map(([k, { name }]) => {
+  const b = document.createElement('button'); b.type = 'button'; b.append(Paper.print({ frame: k }, state, .16), name);
+  b.onclick = () => { const m = state.memories[held]; m.frame = k; recut(m); memories(); };
+  $('mem-frames').append(b); return [k, b];
+});
+function shelf(focus) {
+  const all = state.memories, m = all[held];
+  $('mem-list').replaceChildren(...all.map((x, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', i === held);
+    b.append(Paper.print(x, state, .16), `Ảnh ${i + 1}`); b.onclick = () => { held = i; shelf(i); scene3d?.display(i); };
+    return b;
+  }));
+  $('mem-add').hidden = all.length >= 3; $('mem-tools').hidden = !m; $('mem-note').hidden = !!m;
+  if (m) {
+    if ($('f-cap').value !== m.caption) $('f-cap').value = m.caption;
+    $('cap-count').textContent = `${m.caption.length}/60`;
+    for (const [k, b] of frameButtons) b.setAttribute('aria-pressed', k === m.frame);
+    $('mem-up').disabled = held === 0; $('mem-down').disabled = held === all.length - 1;
+  }
+  if (focus !== undefined) $('mem-list').children[focus]?.focus();
+}
+const memories = focus => { shelf(focus); save(); scene3d?.repaint(); scene3d?.display(state.memories.length ? held : -1); };
+$('mem-file').onchange = async () => {
+  const file = $('mem-file').files[0]; $('mem-file').value = '';
+  if (!file) return;
+  say('mem-msg', 'Đang đọc ảnh…');
+  try {
+    const got = await Photo.trim(await Photo.open(file), ratio('polaroid'));
+    say('mem-msg', ''); if (!got || state.memories.length >= 3) return;
+    const m = { ...got, frame: 'polaroid', caption: '' }; recut(m);
+    held = state.memories.push(m) - 1; memories(held);
+  } catch (e) { say('mem-msg', e.message); }
+};
+$('mem-crop').onclick = async () => { const m = state.memories[held], got = await Photo.trim(m.src, ratio(m.frame), m.look); if (got) { Object.assign(m, got); recut(m); memories(); } };
+const swapWith = d => { const a = state.memories; [a[held], a[held + d]] = [a[held + d], a[held]]; held += d; memories(); };
+$('mem-up').onclick = () => swapWith(-1); $('mem-down').onclick = () => swapWith(1);
+$('mem-drop').onclick = () => { state.memories.splice(held, 1); held = Math.max(0, held - 1); memories(); (state.memories.length ? $('mem-list').children[held] : $('mem-file')).focus(); };
+$('f-cap').addEventListener('focus', () => scene3d?.display(held));
+$('f-cap').addEventListener('input', () => { const m = state.memories[held]; m.caption = $('f-cap').value.slice(0, 60); $('cap-count').textContent = `${m.caption.length}/60`; save(); scene3d?.repaint(); });
+$('f-cap').addEventListener('change', () => shelf());
+if (lost.memories) say('mem-msg', 'Tải lại trang làm mất ảnh kỷ niệm. Hãy chọn lại ảnh.');
+
 const dot = color => { const i = document.createElement('i'); i.style.background = color; return i; };
 choices('colors', 'color', Paper.COLORS, 0, k => dot(Paper.COLORS[k].env));
 // Tên kiểu chữ viết bằng chính kiểu chữ đó; trình duyệt chỉ tải phông khi mục này hiện ra
@@ -152,6 +200,7 @@ const pickTab = t => {
     x.setAttribute('aria-selected', x === t); x.tabIndex = x === t ? 0 : -1;
     $(x.getAttribute('aria-controls')).hidden = x !== t;
   }
+  if (t.id === 't-mem') { shelf(); if (state.memories.length) scene3d?.display(held); }
   $('fields').scrollTop = 0; t.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   // Hàng nào cuộn ngang thì đưa lựa chọn đang dùng ra giữa
   for (const b of $(t.getAttribute('aria-controls')).querySelectorAll('[aria-pressed=true]')) {
@@ -210,10 +259,11 @@ $('grip').onkeydown = e => {
 };
 // Bàn phím ảo chỉ thu nhỏ vùng nhìn thấy, nên bảng phải tự ôm theo vùng đó
 const typing = () => {
-  const f = document.activeElement, on = !!vv && narrow.matches && !sheet.hidden && ['f-to', 'f-from', 'f-body'].includes(f?.id) && vv.height * vv.scale < innerHeight - 120;
+  const f = document.activeElement, on = !!vv && narrow.matches && !sheet.hidden && ['f-to', 'f-from', 'f-body', 'f-cap'].includes(f?.id) && vv.height * vv.scale < innerHeight - 120;
   const was = document.body.classList.contains('typing');
   document.body.classList.toggle('typing', on);
   sheet.style.top = on ? vv.offsetTop + 'px' : ''; sheet.style.height = on ? vv.height + 'px' : '';
+  if (on && f.id === 'f-cap') f.scrollIntoView({ block: 'center' });
   if (was && !on) fit();
 };
 vv?.addEventListener('resize', typing); vv?.addEventListener('scroll', typing);

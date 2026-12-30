@@ -7,6 +7,7 @@ Viết thư, bỏ vào phong bì 3D và gửi cho người nhận bằng link.
 - `src/index.js`, `src/letters.js`: API chạy trên Cloudflare Workers
 - `public/auth.js`: đăng nhập Google qua Firebase; `src/token.js` kiểm tra mã đăng nhập ở máy chủ
 - Database: Cloudflare D1, binding `DB`, bảng tạo từ `migrations/`
+- Khi sửa giao diện, đổi số phiên bản ở `data-v` (hai tệp HTML), `--v` (style.css) và dòng đầu các tệp JS; test sẽ báo nếu lệch
 
 ## Chạy trên máy
 

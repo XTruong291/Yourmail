@@ -63,7 +63,7 @@ export function createApp(verify = createVerifier()) {
         return json(await letters.open(env, id, uid));
       },
     }],
-    [`/api/letters/${ID}/images/(photo|ink|paper)`, {
+    [`/api/letters/${ID}/images/(photo|ink|paper|memory[0-2])`, {
       GET: async (env, rq, id, kind) => letters.image(env, id, kind, await claims(env, rq).then(c => c.sub, () => null)),
     }],
     ['/t/[^/]*', { GET: page, HEAD: page }],
