@@ -14,7 +14,17 @@
 
 <header>
   <h1 id="title">Bạn có một lá thư</h1>
-  <button id="edit" class="quiet" aria-expanded="false" aria-controls="panel">Viết thư</button>
+  <div class="tools">
+    <button id="edit" class="quiet" aria-expanded="false" aria-controls="panel">Viết thư</button>
+    <button id="signin" class="quiet" disabled>Đăng nhập</button>
+    <button id="me" class="quiet" aria-expanded="false" aria-controls="account" hidden></button>
+    <section id="account" aria-label="Tài khoản" hidden>
+      <p id="me-name"></p>
+      <p id="me-email"></p>
+      <button id="signout">Đăng xuất</button>
+    </section>
+  </div>
+  <p id="auth-msg" role="status" hidden></p>
 </header>
 
 <main id="dock">
@@ -51,5 +61,6 @@
 <script src="three.min.js"></script>
 <script src="paper.js"></script>
 <script src="app.js"></script>
+<script type="module" src="auth.js"></script>
 </body>
 </html>

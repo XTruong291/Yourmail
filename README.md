@@ -4,12 +4,14 @@ Viết thư, bỏ vào phong bì 3D và gửi cho người nhận bằng link.
 
 - `public/`: giao diện và phong bì 3D (three.js), không cần bước build
 - `src/index.js`: API chạy trên Cloudflare Workers
-- Database: Cloudflare D1, binding `DB`
+- `public/auth.js`: đăng nhập Google qua Firebase; `src/token.js` kiểm tra mã đăng nhập ở máy chủ
+- Database: Cloudflare D1, binding `DB`, bảng tạo từ `migrations/`
 
 ## Chạy trên máy
 
 ```
 npm install
+npx wrangler d1 migrations apply yourmail --local
 npm run dev
 ```
 

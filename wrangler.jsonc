@@ -10,5 +10,6 @@
   },
   // Không ghi database_id: wrangler tự tạo database ở lần deploy đầu tiên
   "d1_databases": [{ "binding": "DB", "database_name": "yourmail", "migrations_dir": "migrations" }],
+  "vars": { "FIREBASE_PROJECT_ID": "yourmail-9bba6" },
   "observability": { "enabled": true }
 }
