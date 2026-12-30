@@ -29,11 +29,16 @@
 </header>
 
 <main id="dock">
+  <button id="zoom-out" class="quiet round" aria-label="Thu nhỏ" hidden>−</button>
+  <div class="mid">
   <p id="hint" aria-live="polite">Đang mang thư tới…</p>
+  <button id="zoom-reset" class="quiet" hidden>Về cỡ ban đầu</button>
   <div class="row">
     <button id="next" disabled>Lật phong bì</button>
     <button id="read" class="quiet" hidden>Đọc dạng chữ</button>
   </div>
+  </div>
+  <button id="zoom-in" class="quiet round" aria-label="Phóng to" hidden>+</button>
 </main>
 
 <aside id="panel" hidden aria-label="Viết thư">

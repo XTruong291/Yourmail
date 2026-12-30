@@ -158,6 +158,18 @@ function startScene(state, unlock) {
   // ---------- Vẽ lại giấy ----------
   const swap = (m, c, wrapIt) => { m.map?.dispose(); m.map = wrapIt ? repeat(tex(c)) : tex(c); m.needsUpdate = true; };
   let stale = 0;
+  // Khi phóng to thì vẽ lại mặt giấy đang xem ở độ phân giải cao, về cỡ thường thì trả lại bộ nhớ
+  const FINE_K = min(1.6, gl.capabilities.maxTextureSize / 1980);
+  let crisp = '';
+  const paint = (side, k) => swap(side === 'letter' ? sheetMat : frontMat, Paper[side](state, k));
+  const sharpen = () => {
+    if (pinch) return;
+    const side = aim.s > .999 ? '' : aim.s > .7 ? crisp : P >= 4.9 ? 'letter' : P < .1 ? 'front' : '';
+    if (side === crisp) return;
+    if (crisp) paint(crisp);
+    if (side) paint(side, FINE_K);
+    crisp = side; dirty = true;
+  };
   const repaint = () => {
     clearTimeout(stale);
     stale = setTimeout(() => {
@@ -165,7 +177,7 @@ function startScene(state, unlock) {
       envMat.color.set(c.env); flapOut.color.set(c.env); flapIn.color.set(c.env);
       envSide.color.set(c.env).multiplyScalar(.86);
       swap(liner, Paper.tile(c.tile), true); swap(frontMat, Paper.front(state)); swap(sheetMat, Paper.letter(state));
-      dirty = true;
+      crisp = ''; dirty = true;
     }, 60);
   };
 
@@ -220,7 +232,51 @@ function startScene(state, unlock) {
     const ls = min(ws, max(wx, ws * .6)) * .95;
     leaf.scale.set(ls, ls, 1); leaf.position.x += wx / 2 - ls * .46; leaf.position.y += ws / 2 - ls * .46;
     leaf.rotation.z = calm.matches ? 0 : .018 * sin(clock * .6);
+    if (now.s < 1) cam.setViewOffset(view.w, view.h, now.x, now.y, view.w * now.s, view.h * now.s);
+    else if (cam.view?.enabled) cam.clearViewOffset();
   };
+
+  // ---------- Thu phóng ----------
+  // Khung nhìn là một phần của khung gốc: góc trái trên (x, y), cỡ s = 1 / độ phóng.
+  // x, y thay đổi tuyến tính theo s nên khi chuyển động, điểm được phóng luôn đứng yên.
+  const MAX_ZOOM = 3, now = { s: 1, x: 0, y: 0 }, aim = { ...now };
+  const zoomBtn = { out: $('zoom-out'), in: $('zoom-in') }, back = $('zoom-reset');
+  // Giữ phong bì hoặc tờ giấy trong màn hình. Lề chừa chỗ cho thanh trên và thanh dưới.
+  const slide = (x, size, full, lo, hi) => {
+    const a = min(lo, hi - size), b = max(lo, hi - size);
+    return clamp(clamp(x, a, b), 0, full - size);
+  };
+  const keep = v => {
+    const [fw, fh] = FRAMES[goal], vw = view.w - want.r, vh = view.h - want.t - want.b;
+    const unit = max(fw / max(120, vw), fh / max(120, vh)), cx = vw / 2, cy = want.t + vh / 2, hw = fw / 2 / unit, hh = fh / 2 / unit;
+    v.x = slide(v.x, view.w * v.s, view.w, cx - hw, cx + hw);
+    v.y = slide(v.y, view.h * v.s, view.h, cy - hh - want.t * v.s, cy + hh + want.b * v.s);
+  };
+  const showZoom = () => {
+    zoomBtn.out?.setAttribute('aria-disabled', aim.s > .999);
+    zoomBtn.in?.setAttribute('aria-disabled', aim.s < 1 / MAX_ZOOM + .001);
+    if (back) back.hidden = aim.s > .999;
+    document.body.classList.toggle('zoomed', aim.s < .999);
+  };
+  // Phóng tới mức z, giữ điểm (bx, by) của khung gốc nằm ở (mx, my) trên màn hình
+  const hold = (bx, by, mx, my, z, jump) => {
+    aim.s = 1 / clamp(z, 1, MAX_ZOOM); aim.x = bx - mx * aim.s; aim.y = by - my * aim.s; keep(aim);
+    if (jump || calm.matches) Object.assign(now, aim);
+    showZoom(); dirty = true;
+  };
+  const zoomAt = (mx, my, z) => hold(aim.x + mx * aim.s, aim.y + my * aim.s, mx, my, z);
+  const zoomMid = k => zoomAt((view.w - want.r) / 2, (want.t + view.h - want.b) / 2, k / aim.s);
+  for (const [k, b] of [[1 / 1.5, zoomBtn.out], [1.5, zoomBtn.in]]) if (b) { b.hidden = false; b.onclick = () => zoomMid(k); }
+  const unzoom = () => zoomAt(0, 0, 1);
+  if (back) back.onclick = () => { unzoom(); zoomBtn.in.focus(); };
+  // Safari trên iPhone: không cho cả trang phóng theo khi chụm trên cảnh 3D
+  canvas.addEventListener('gesturestart', e => e.preventDefault());
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    // chụm hai ngón trên bàn di chuột cũng tới đây, kèm ctrlKey
+    const d = clamp(e.deltaY * (e.deltaMode ? 30 : 1), -120, 120);
+    zoomAt(e.clientX, e.clientY, Math.exp(-d * (e.ctrlKey ? .01 : .002)) / aim.s);
+  }, { passive: false });
 
   // ---------- Kích thước ----------
   const view = { w: 1, h: 1 }, inset = { t: 70, b: 120, r: 0 }, want = { ...inset };
@@ -233,7 +289,7 @@ function startScene(state, unlock) {
     want.r = open && side ? p.offsetWidth : 0;
     want.b = open ? (side ? 30 : 14) : $('dock').offsetHeight + 14;
     gl.setPixelRatio(dpr); gl.setSize(view.w, view.h, false);
-    cam.aspect = view.w / view.h; cam.updateProjectionMatrix(); dirty = true;
+    cam.aspect = view.w / view.h; cam.updateProjectionMatrix(); keep(aim); keep(now); dirty = true;
   };
   addEventListener('resize', layout);
 
@@ -251,6 +307,7 @@ function startScene(state, unlock) {
     want.b = !$('panel') || $('panel').hidden ? $('dock').offsetHeight + 14 : want.b;
   };
   const go = async n => {
+    if (n !== goal) unzoom();
     if (n > 1 && unlock && !(await unlock())) return;
     goal = n; label(); if (calm.matches) P = n; dirty = true;
   };
@@ -271,17 +328,40 @@ function startScene(state, unlock) {
     const total = baseYaw(P) + yaw, back = cos(total) > 0;
     P = goal = back ? 1 : 0; yaw = total - baseYaw(P); yaw = Math.atan2(sin(yaw), cos(yaw)); label();
   };
+  const fingers = new Map(), reading = () => goal === 5 && P > 4.5;
+  let pinch = null, tap = { t: -1e9, x: 0, y: 0 };
+  const span = () => {
+    const [a, b] = [...fingers.values()];
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: max(20, Math.hypot(a.x - b.x, a.y - b.y)) };
+  };
   canvas.addEventListener('pointerdown', e => {
-    if (drag) return;
+    if (fingers.size > 1) return;
     try { canvas.setPointerCapture(e.pointerId); } catch {}
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size === 2) {
+      // ngón thứ hai chạm xuống: thôi xoay, chuyển sang phóng
+      const d = drag, m = span(); drag = null; vYaw = 0;
+      if (d?.moved) d.pull ? go(3) : settle();
+      Object.assign(aim, now);
+      pinch = { bx: now.x + m.x * now.s, by: now.y + m.y * now.s, d: m.d, z: 1 / now.s };
+      return;
+    }
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, moved: false, pull: goal === 3 && P >= 3 };
     vYaw = 0;
   });
   canvas.addEventListener('pointermove', e => {
+    const f0 = fingers.get(e.pointerId);
+    if (f0) { f0.x = e.clientX; f0.y = e.clientY; }
+    if (pinch) {
+      if (f0) { const m = span(); hold(pinch.bx, pinch.by, m.x, m.y, pinch.z * m.d / pinch.d, true); }
+      return;
+    }
     if (!drag || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
     if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 8) drag.moved = true;
     if (!drag.moved) return;
+    // thư đã mở và đang phóng to: kéo để di chuyển trên trang giấy
+    if (reading() && aim.s < .99) { aim.x -= dx * aim.s; aim.y -= dy * aim.s; keep(aim); Object.assign(now, aim); dirty = true; return; }
     if (drag.pull) P = 3 + clamp((drag.y0 - e.clientY) / (view.h * .32));
     else pitch = clamp(pitch + dy * .004, -.5, .5);
     const f = P > 1 ? .003 : .009;
@@ -290,26 +370,33 @@ function startScene(state, unlock) {
     dirty = true;
   });
   const drop = e => {
+    fingers.delete(e.pointerId);
+    if (pinch) { pinch = null; return; }
     if (!drag || e.pointerId !== drag.id) return;
     const d = drag; drag = null;
     if (d.moved) {
       if (d.pull) go(P > 3.28 ? 5 : 3);
       else if (P <= 1 && goal <= 1) { yaw += clamp(vYaw * .16, -.6, .6); settle(); }
     } else if (e.type === 'pointerup') {
+      // Chạm có việc để làm (lật, bóc, rút thư) thì làm ngay, chạm hai lần chỉ phóng ở chỗ còn lại
+      const twice = e.timeStamp - tap.t < 320 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 32;
+      tap = { t: -1e9, x: e.clientX, y: e.clientY };
       settle();
       const what = pick(e);
       if (what === 'seal') go(3);
       else if (what === 'env' && goal === 0) go(1);
-      else if (what === 'env' && goal === 3) go(5);
+      else if (what === 'env' && goal === 3) { if (P > 2.9) go(5); }
+      else if (twice) zoomAt(e.clientX, e.clientY, aim.s < .99 ? 1 : 2.2);
+      else tap.t = e.timeStamp;
     }
   };
   canvas.addEventListener('pointerup', drop); canvas.addEventListener('pointercancel', drop);
 
   // ---------- Vòng lặp ----------
   let last = 0, slow = 0;
-  const tick = now => {
+  const tick = time => {
     requestAnimationFrame(tick);
-    const raw = (now - last) / 1000; last = now;
+    const raw = (time - last) / 1000; last = time;
     const dt = min(raw, .05); clock += dt;
     // máy yếu thì giảm độ phân giải
     slow = clamp(slow + (raw > .026 ? 1 : -.5), 0, 45);
@@ -323,6 +410,11 @@ function startScene(state, unlock) {
     }
     if (!drag && (abs(yaw) + abs(pitch) > .0005)) { const k = Math.exp(-dt * 4.5); yaw *= k; pitch *= k; moving = true; }
     for (const k in want) if (abs(want[k] - inset[k]) > .3) { inset[k] = calm.matches ? want[k] : lerp(inset[k], want[k], 1 - Math.exp(-dt * 7)); moving = true; }
+    if (abs(now.s - aim.s) + abs(now.x - aim.x) + abs(now.y - aim.y) > .001) {
+      const near = abs(now.s - aim.s) < .001 && abs(now.x - aim.x) + abs(now.y - aim.y) < .3, k = near ? 1 : 1 - Math.exp(-dt * 12);
+      for (const i in now) now[i] = lerp(now[i], aim[i], k);
+      moving = true;
+    } else sharpen();
     // khi thư đã mở phẳng và không ai chạm thì không vẽ lại, đỡ tốn pin
     if (moving || dirty || (!calm.matches && P < 5)) { dirty = false; pose(); gl.render(scene, cam); }
   };
@@ -333,7 +425,8 @@ function startScene(state, unlock) {
     : Promise.resolve();
   fonts.then(repaint);
   label(); layout(); requestAnimationFrame(tick);
-  return { go, repaint, layout, get p() { return P; } };
+  showZoom();
+  return { go, repaint, layout, unzoom, get p() { return P; }, get zoom() { return { ...now, z: 1 / now.s }; } };
 }
 window.startScene = startScene;
 }

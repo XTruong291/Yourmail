@@ -8,10 +8,13 @@ const Paper = (() => {
     nga: { name: 'Trắng', env: '#f7f2e6', ink: '#14303d', tile: ['#d6ecea', '#14606b', '#c4281c', '#ffffff'] },
   };
 
-  const make = (w, h) => {
+  // k: số lần phóng độ phân giải, tọa độ vẽ không đổi
+  const make = (w, h, k = 1) => {
     const c = document.createElement('canvas');
-    c.width = w; c.height = h;
-    return [c, c.getContext('2d')];
+    c.width = w * k; c.height = h * k;
+    const g = c.getContext('2d');
+    if (k !== 1) g.scale(k, k);
+    return [c, g];
   };
 
   function wrap(g, text, width) {
@@ -119,8 +122,8 @@ const Paper = (() => {
     g.stroke(); g.restore();
   }
 
-  function front(s) {
-    const W = 1536, H = 1047, [c, g] = make(W, H), p = COLORS[s.color];
+  function front(s, k) {
+    const W = 1536, H = 1047, [c, g] = make(W, H, k), p = COLORS[s.color];
     g.fillStyle = p.env; g.fillRect(0, 0, W, H);
     g.fillStyle = p.ink; g.textBaseline = 'alphabetic';
     g.font = `600 30px ${SANS}`; g.globalAlpha = .85; g.fillText('Người gửi', 90, 120); g.fillText('Người nhận', 620, 600); g.globalAlpha = 1;
@@ -132,8 +135,8 @@ const Paper = (() => {
     return c;
   }
 
-  function letter(s) {
-    const W = 1400, H = 1980, M = 120, [c, g] = make(W, H), ink = '#1b3a66';
+  function letter(s, k) {
+    const W = 1400, H = 1980, M = 120, [c, g] = make(W, H, k), ink = '#1b3a66';
     g.fillStyle = '#fffdf6'; g.fillRect(0, 0, W, H);
     // dải gạch bông ở đầu và cuối trang
     const t = tile(COLORS[s.color].tile);

@@ -55,7 +55,7 @@ $('colors').onclick = e => {
 const panel = open => {
   $('panel').hidden = !open; $('edit').hidden = open; $('dock').hidden = open;
   $('edit').setAttribute('aria-expanded', open);
-  scene3d?.layout();
+  scene3d?.unzoom(); scene3d?.layout();
   if (!open) { scene3d?.go(0); $('edit').focus(); }
 };
 $('edit').onclick = () => panel(true);
