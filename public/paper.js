@@ -61,14 +61,19 @@ const Paper = (() => {
       khong: { name: 'Không dán' }, tim: { name: 'Trái tim' }, sao: { name: 'Trăng sao' },
       sen: { name: 'Hoa sen' }, tet: { name: 'Tết' }, tiec: { name: 'Sinh nhật' },
     },
+    // Hiệu ứng lúc mở thư, mặc định đều tắt
+    fall: { khong: { name: 'Không' }, hoa: { name: 'Cánh hoa' }, tim: { name: 'Trái tim' }, tet: { name: 'Hoa mai, hoa đào' } },
+    burst: { khong: { name: 'Không' }, giay: { name: 'Pháo giấy' } },
+    reveal: { ngay: { name: 'Hiện ngay' }, dan: { name: 'Hiện dần' } },
   };
   const DEFAULTS = Object.fromEntries(Object.entries(STYLE).map(([k, all]) => [k, Object.keys(all)[0]]));
   // Bộ phối sẵn: bấm một lần là đổi hết
   const PRESETS = {
-    tet: { name: 'Tết', color: 'do', paper: 'tron', paperColor: 'vang', font: 'co', size: 'vua', align: 'trai', ink: 'man', scene: 'dao', stamp: 'tet', sealColor: 'vang', sealMark: 'hoa', deco: 'tet' },
-    tiec: { name: 'Sinh nhật', color: 'nga', paper: 'ke', paperColor: 'trang', font: 'net', size: 'vua', align: 'trai', ink: 'xanh', scene: 'troi', stamp: 'banh', sealColor: 'hong', sealMark: 'sao', deco: 'tiec' },
-    yeu: { name: 'Tình yêu', color: 'sen', paper: 'tron', paperColor: 'hong', font: 'mem', size: 'vua', align: 'trai', ink: 'man', scene: 'dem', stamp: 'tim', sealColor: 'do', sealMark: 'tim', deco: 'tim' },
-    camon: { name: 'Cảm ơn', color: 'luc', paper: 'tron', paperColor: 'kem', font: 'thanh', size: 'vua', align: 'trai', ink: 'reu', scene: 'kraft', stamp: 'sen', sealColor: 'vang', sealMark: 'hoa', deco: 'sen' },
+    tet: { name: 'Tết', color: 'do', paper: 'tron', paperColor: 'vang', font: 'co', size: 'vua', align: 'trai', ink: 'man', scene: 'dao', stamp: 'tet', sealColor: 'vang', sealMark: 'hoa', deco: 'tet', fall: 'tet', burst: 'khong', reveal: 'ngay' },
+    tiec: { name: 'Sinh nhật', color: 'nga', paper: 'ke', paperColor: 'trang', font: 'net', size: 'vua', align: 'trai', ink: 'xanh', scene: 'troi', stamp: 'banh', sealColor: 'hong', sealMark: 'sao', deco: 'tiec', fall: 'khong', burst: 'giay', reveal: 'ngay' },
+    yeu: { name: 'Tình yêu', color: 'sen', paper: 'tron', paperColor: 'hong', font: 'mem', size: 'vua', align: 'trai', ink: 'man', scene: 'dem', stamp: 'tim', sealColor: 'do', sealMark: 'tim', deco: 'tim', fall: 'tim', burst: 'khong', reveal: 'dan' },
+    camon: { name: 'Cảm ơn', color: 'luc', paper: 'tron', paperColor: 'kem', font: 'thanh', size: 'vua', align: 'trai', ink: 'reu', scene: 'kraft', stamp: 'sen', sealColor: 'vang', sealMark: 'hoa', deco: 'sen', fall: 'khong', burst: 'khong', reveal: 'dan' },
+    diu: { name: 'Hồng dịu', color: 'sen', paper: 'hoa', paperColor: 'hong', font: 'mem', size: 'vua', align: 'giua', ink: 'man', scene: 'phan', stamp: 'dao', sealColor: 'hong', sealMark: 'hoa', deco: 'khong', fall: 'hoa', burst: 'khong', reveal: 'dan' },
     dau: { name: 'Như ban đầu', color: 'cham', ...DEFAULTS },
   };
   // Số ngẫu nhiên cố định, để hình không nhảy mỗi lần vẽ lại
@@ -449,7 +454,8 @@ const Paper = (() => {
     g.drawImage(img, x + (w - iw * k) / 2, y + (h - ih * k) / 2, iw * k, ih * k); g.restore();
   }
 
-  function letter(s, k) {
+  // bare: chỉ có giấy và hình dán, để chữ hiện dần lên trên
+  function letter(s, k, bare) {
     const W = 1400, H = 1980, M = 120, [c, g] = make(W, H, k), ink = STYLE.ink[s.ink].base;
     const photo = s.mode === 'anh' ? s.photo : null, typed = s.mode !== 'anh', body = typed ? s.body : '';
     g.textBaseline = 'alphabetic';
@@ -464,11 +470,13 @@ const Paper = (() => {
       place(g, s.back.img, 0, 0, W, H, true);
       g.globalAlpha = .74; g.fillStyle = STYLE.paperColor[s.paperColor].base; g.fillRect(0, 0, W, H); g.globalAlpha = 1;
     } else sheet(g, s, W, H, M, y0, lh);
-    if (photo?.kind === 'photo') place(g, photo.img, 0, 0, W, H);
+    if (!bare && photo?.kind === 'photo') place(g, photo.img, 0, 0, W, H);
     decorate(g, s, W, H);
-    if (photo?.kind === 'ink') { g.globalCompositeOperation = 'multiply'; place(g, photo.img, 50, 70, W - 100, H - 140); g.globalCompositeOperation = 'source-over'; }
-    if (typed) words();
+    if (!bare && photo?.kind === 'ink') { g.globalCompositeOperation = 'multiply'; place(g, photo.img, 50, 70, W - 100, H - 140); g.globalCompositeOperation = 'source-over'; }
+    if (typed && !bare) words();
     folds();
+    // vị trí các dòng chữ theo tỉ lệ trang, tính cả dòng chào và dòng tên
+    c.rows = typed && { top: (y0 - lh * .7) / H, step: lh / H, left: M / W, wide: 1 - 2 * M / W, n: Math.min(lines.length, Math.floor(room / lh)) + 4 };
     return c;
 
     function words() {
@@ -637,6 +645,16 @@ const Paper = (() => {
     return c;
   }
 
+  // Một cánh hoa, trái tim hay bông hoa trắng để cảnh 3D tô màu
+  function fleck(kind) {
+    const [c, g] = make(64, 64);
+    g.translate(32, 32); g.scale(26, 26); g.fillStyle = '#ffffff';
+    if (kind === 'tim') { heart(g); g.fill(); }
+    else if (kind === 'tet') flower(g, 0, 0, 1.1, '#ffffff', '#ffe9a0');
+    else { g.beginPath(); g.moveTo(0, 1); g.bezierCurveTo(-1.1, .3, -.8, -.9, -.12, -.95); g.lineTo(0, -.72); g.lineTo(.12, -.95); g.bezierCurveTo(.8, -.9, 1.1, .3, 0, 1); g.fill(); }
+    return c;
+  }
+
   // Bóng tàu lá in lên tường. Vẽ nhỏ rồi phóng to nên tự mềm, không cần filter.
   function leaves() {
     const [c, g] = make(160, 160);
@@ -654,5 +672,5 @@ const Paper = (() => {
     return c;
   }
 
-  return { COLORS, STYLE, DEFAULTS, PRESETS, thumb, initial, SANS, hand, noise, tile, front, letter, seal, backdrop, leaves };
+  return { COLORS, STYLE, DEFAULTS, PRESETS, thumb, initial, SANS, hand, noise, tile, fleck, front, letter, seal, backdrop, leaves };
 })();

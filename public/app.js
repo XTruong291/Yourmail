@@ -38,11 +38,13 @@ if (!scene3d) {
 
 // ---------- Bảng viết thư ----------
 $('title').textContent = `${state.to || 'Bạn'} có một lá thư`;
+const count = () => { $('count').textContent = `${state.body.length}/900`; };
+count();
 for (const k of ['to', 'from', 'body']) {
   const f = $('f-' + k);
   f.value = state[k];
   f.addEventListener('input', () => {
-    state[k] = f.value; save();
+    state[k] = f.value; save(); count();
     $('title').textContent = `${state.to || 'Bạn'} có một lá thư`;
     scene3d?.repaint();
   });
@@ -132,6 +134,9 @@ choices('seal-colors', 'sealColor', Paper.STYLE.sealColor, 1, k => dot(Paper.STY
 choices('seal-marks', 'sealMark', Paper.STYLE.sealMark, 1, k => Paper.thumb('sealMark', k));
 choices('inks', 'ink', Paper.STYLE.ink, 5, k => dot(Paper.STYLE.ink[k].base));
 choices('decos', 'deco', Paper.STYLE.deco, 5, k => Paper.thumb('deco', k));
+choices('falls', 'fall', Paper.STYLE.fall, 0, () => '');
+choices('bursts', 'burst', Paper.STYLE.burst, 1, () => '');
+choices('reveals', 'reveal', Paper.STYLE.reveal, 5, () => '');
 mark(); refresh();
 for (const { name, ...set } of Object.values(Paper.PRESETS)) {
   const b = document.createElement('button');
@@ -146,6 +151,11 @@ const pickTab = t => {
   for (const x of tabs) {
     x.setAttribute('aria-selected', x === t); x.tabIndex = x === t ? 0 : -1;
     $(x.getAttribute('aria-controls')).hidden = x !== t;
+  }
+  $('fields').scrollTop = 0; t.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  // Hàng nào cuộn ngang thì đưa lựa chọn đang dùng ra giữa
+  for (const b of $(t.getAttribute('aria-controls')).querySelectorAll('[aria-pressed=true]')) {
+    const row = b.parentNode; if (row.scrollWidth > row.clientWidth) row.scrollLeft = b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2;
   }
 };
 for (const [i, t] of tabs.entries()) {
@@ -162,7 +172,57 @@ const panel = open => {
   if (!open) { scene3d?.go(0); $('edit').focus(); }
 };
 $('edit').onclick = () => panel(true);
-$('close').onclick = () => panel(false);
+$('close').onclick = () => { if (skip) { skip = false; return; } panel(false); };
+$('try').hidden = !scene3d;
+$('try').onclick = () => { panel(false); scene3d.play(); $('next').focus(); };
+
+// ---------- Bảng trên điện thoại: kéo để đổi chiều cao, và chế độ gõ khi bàn phím mở ----------
+const sheet = $('panel'), SIZES = [.36, .56, .9], narrow = matchMedia('(max-width:720px)'), vv = window.visualViewport;
+let size = 1, pull = null, skip = false;
+const fit = () => { scene3d?.layout(); };
+const resize = n => {
+  size = n; sheet.classList.add('glide'); sheet.style.setProperty('--sheet', SIZES[n] * 100 + 'dvh');
+  setTimeout(() => { sheet.classList.remove('glide'); fit(); }, 240);
+};
+$('bar').addEventListener('pointerdown', e => {
+  if (!narrow.matches || document.body.classList.contains('typing') || e.target.closest('button:not(#grip)')) return;
+  pull = { id: e.pointerId, y: e.clientY, h: sheet.offsetHeight, moved: false };
+  try { $('bar').setPointerCapture(e.pointerId); } catch {}
+});
+$('bar').addEventListener('pointermove', e => {
+  if (!pull || e.pointerId !== pull.id) return;
+  const d = pull.y - e.clientY; if (Math.abs(d) > 6) pull.moved = true;
+  if (pull.moved) sheet.style.setProperty('--sheet', Math.min(innerHeight * .92, Math.max(150, pull.h + d)) + 'px');
+});
+const release = e => {
+  if (!pull || e.pointerId !== pull.id) return;
+  const p = pull, part = sheet.offsetHeight / innerHeight; pull = null;
+  if (!p.moved) { if (e.type === 'pointerup' && e.target.closest('#bar')) resize((size + 1) % 3); return; }
+  const near = SIZES.reduce((a, v, i) => Math.abs(v - part) < Math.abs(SIZES[a] - part) ? i : a, 0);
+  const d = p.y - e.clientY; // kéo một đoạn rõ ràng thì luôn sang nấc kế
+  resize(near === size && Math.abs(d) > 45 ? Math.min(2, Math.max(0, size + Math.sign(d))) : near);
+};
+$('bar').addEventListener('pointerup', release); $('bar').addEventListener('pointercancel', release);
+$('grip').onkeydown = e => {
+  const d = { ArrowUp: 1, ArrowDown: -1 }[e.key];
+  if (d) { e.preventDefault(); resize(Math.min(2, Math.max(0, size + d))); }
+  else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); resize((size + 1) % 3); }
+};
+// Bàn phím ảo chỉ thu nhỏ vùng nhìn thấy, nên bảng phải tự ôm theo vùng đó
+const typing = () => {
+  const f = document.activeElement, on = !!vv && narrow.matches && !sheet.hidden && ['f-to', 'f-from', 'f-body'].includes(f?.id) && vv.height * vv.scale < innerHeight - 120;
+  const was = document.body.classList.contains('typing');
+  document.body.classList.toggle('typing', on);
+  sheet.style.top = on ? vv.offsetTop + 'px' : ''; sheet.style.height = on ? vv.height + 'px' : '';
+  if (was && !on) fit();
+};
+vv?.addEventListener('resize', typing); vv?.addEventListener('scroll', typing);
+sheet.addEventListener('focusin', typing); sheet.addEventListener('focusout', () => setTimeout(typing));
+// Đang gõ thì "Xong" chỉ cất bàn phím, chưa đóng bảng
+$('close').addEventListener('pointerdown', e => {
+  if (!document.body.classList.contains('typing')) return;
+  e.preventDefault(); skip = true; document.activeElement.blur(); setTimeout(() => { skip = false; }, 600);
+});
 
 window.phongBi = scene3d;
 window.draft = state;

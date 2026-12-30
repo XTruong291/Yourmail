@@ -5,7 +5,7 @@
 <title>Yourmail</title>
 <meta name="description" content="Viết thư, bỏ vào phong bì 3D và gửi cho người bạn thương.">
 <meta name="theme-color" content="#f2b430">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&family=Playwrite+VN&family=Dancing+Script&family=Patrick+Hand&family=Mali&family=Pangolin&family=Charm&family=Sriracha&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -41,12 +41,16 @@
 </main>
 
 <aside id="panel" hidden aria-label="Viết thư">
-  <div class="top"><h2>Viết thư</h2><button id="close" class="quiet">Xong</button></div>
+  <div class="top" id="bar">
+    <button type="button" id="grip" aria-label="Đổi chiều cao bảng viết thư"></button>
+    <h2>Viết thư</h2><button type="button" id="try" class="line">Xem thử</button><button id="close" class="quiet">Xong</button>
+  </div>
   <div id="tabs" role="tablist" aria-label="Các mục">
     <button type="button" role="tab" id="t-text" aria-controls="p-text" aria-selected="true">Nội dung</button>
     <button type="button" role="tab" id="t-hand" aria-controls="p-hand" aria-selected="false" tabindex="-1">Chữ</button>
     <button type="button" role="tab" id="t-back" aria-controls="p-back" aria-selected="false" tabindex="-1">Nền</button>
     <button type="button" role="tab" id="t-deco" aria-controls="p-deco" aria-selected="false" tabindex="-1">Trang trí</button>
+    <button type="button" role="tab" id="t-wow" aria-controls="p-wow" aria-selected="false" tabindex="-1">Bất ngờ</button>
   </div>
   <div id="fields">
   <div id="p-text" role="tabpanel" aria-labelledby="t-text">
@@ -58,7 +62,7 @@
     <legend>Lá thư</legend>
     <div id="modes" class="choices"></div>
   </fieldset>
-  <label for="f-body" id="by-text">Nội dung thư<textarea id="f-body" rows="7" maxlength="900"></textarea></label>
+  <label for="f-body" id="by-text">Nội dung thư<textarea id="f-body" rows="7" maxlength="900" aria-describedby="count"></textarea><span id="count"></span></label>
   <div id="by-photo" hidden>
     <p class="note">Viết ra giấy, chụp thẳng và đủ sáng, rồi chọn ảnh ở đây.</p>
     <div class="files">
@@ -148,7 +152,23 @@
       <div id="seal-marks" class="choices tall"></div>
     </fieldset>
   </div>
+  <div id="p-wow" role="tabpanel" aria-labelledby="t-wow" hidden>
+    <p class="note">Những điều nhỏ xảy ra khi người nhận mở thư. Bấm "Xem thử" để xem trước.</p>
+    <fieldset>
+      <legend>Rơi quanh phong bì</legend>
+      <div id="falls" class="choices"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Khi bóc dấu sáp</legend>
+      <div id="bursts" class="choices"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Chữ trong thư</legend>
+      <div id="reveals" class="choices"></div>
+    </fieldset>
   </div>
+  </div>
+  <div class="foot">
   <button id="get-link">Lấy link</button>
   <p id="send-msg" class="note" role="status"></p>
   <div id="result" hidden>
@@ -157,6 +177,7 @@
       <button id="copy">Sao chép</button>
       <button id="share" hidden>Chia sẻ</button>
     </div>
+  </div>
   </div>
 </aside>
 

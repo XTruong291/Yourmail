@@ -85,6 +85,21 @@ function startScene(state, unlock) {
     wax.bumpMap = tex(Paper.seal(state.sealMark, state.from), false); wax.bumpMap.repeat.set(1.02, 1.02); wax.bumpMap.offset.set(.5, .5);
   };
   press();
+  // Chữ hiện dần: trộn trang trắng với trang có chữ, theo từng dòng từ trái sang phải
+  const quill = { uBlank: { value: null }, uPen: { value: -1 }, uRows: { value: new T.Vector4() } };
+  sheetMat.onBeforeCompile = s => {
+    Object.assign(s.uniforms, quill);
+    s.fragmentShader = 'uniform sampler2D uBlank; uniform float uPen; uniform vec4 uRows;\n' + s.fragmentShader.replace('#include <map_fragment>', `
+      #ifdef USE_MAP
+        vec4 page = texture2D(map, vMapUv);
+        if (uPen >= 0.) {
+          float seen = uPen;
+          if (uRows.y > 0.) seen = (uPen - floor((1. - vMapUv.y - uRows.x) / uRows.y) - (vMapUv.x - uRows.z) / uRows.w) * 7.;
+          page = mix(texture2D(uBlank, vMapUv), page, smoothstep(0., 1., seen));
+        }
+        diffuseColor *= page;
+      #endif`);
+  };
 
   const mesh = (g, m, parent, cast = true) => {
     const o = new T.Mesh(g, m); o.castShadow = cast; o.receiveShadow = true; parent.add(o); return o;
@@ -241,9 +256,65 @@ function startScene(state, unlock) {
       print(liner, [color], () => Paper.tile(c.tile), true);
       if (print(frontMat, [to, from, color, stamp, font], () => Paper.front(state)) && crisp === 'front') crisp = '';
       if (print(sheetMat, [state.mode === 'anh' && (state.photo?.id ?? -1), state.own && state.back?.id, to, from, body, font, size, align, paper, paperColor, ink, deco, paper === 'gach' && color], () => Paper.letter(state)) && crisp === 'letter') crisp = '';
-      sheetBack.color.set(Paper.STYLE.paperColor[state.paperColor].base); hang(); press();
+      sheetBack.color.set(Paper.STYLE.paperColor[state.paperColor].base); hang(); press(); dressEffects();
       dirty = true;
     }, 60);
+  };
+
+  // ---------- Hiệu ứng lúc mở thư ----------
+  const FALL = 24, BURST = 90, spot = new T.Object3D(), tint = new T.Color();
+  const luck = Array.from({ length: BURST }, (_, i) => [1, 2, 3, 4, 5].map(k => { const v = sin(i * 127.1 + k * 311.7) * 43758.5; return v - Math.floor(v); }));
+  const swarm = (n, w, h) => {
+    const m = new T.InstancedMesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ side: T.DoubleSide, transparent: true, alphaTest: .3 }), n);
+    m.frustumCulled = false; m.visible = false; scene.add(m); return m;
+  };
+  let falling = null, paperBits = null, boom = -1, dressed = '';
+  const dressEffects = () => {
+    const key = [state.fall, state.burst, state.color].join();
+    if (key === dressed) return;
+    dressed = key;
+    const paint = (m, cols) => { for (let i = 0; i < m.count; i++) m.setColorAt(i, tint.set(cols[i % cols.length])); m.instanceColor.needsUpdate = true; };
+    if (falling) { scene.remove(falling); falling.material.map.dispose(); falling.material.dispose(); falling.geometry.dispose(); falling.dispose(); falling = null; }
+    if (paperBits && state.burst === 'khong') { scene.remove(paperBits); paperBits.material.dispose(); paperBits.geometry.dispose(); paperBits.dispose(); paperBits = null; }
+    if (state.fall !== 'khong') {
+      falling = swarm(FALL, .3, .3); falling.material.map = tex(Paper.fleck(state.fall));
+      paint(falling, { hoa: ['#f49ab0', '#fbc3cf', '#ee7f9b'], tim: ['#d8344f', '#f08aa0', '#f6b7c2'], tet: ['#f5bd1f', '#ee86a0', '#f7cf55'] }[state.fall]);
+    }
+    if (state.burst !== 'khong') { paperBits ??= swarm(BURST, .15, .09); paint(paperBits, [...Paper.COLORS[state.color].tile.slice(1), '#ffffff']); }
+  };
+  const flurry = (dist, wx, ws) => {
+    if (falling) {
+      // bay phía sau phong bì, và tan đi khi thư mở ra để không vướng chữ
+      const near = 1 - ease(clamp((P - 3.6) / 1.1));
+      falling.visible = near > 0 && !calm.matches;
+      if (falling.visible) for (let i = 0; i < FALL; i++) {
+        const [a, b, c, d, e] = luck[i], t = (clock * (.045 + .035 * b) + a) % 1, z = -2.6 + 1.7 * c;
+        spot.position.set(cam.position.x + ((i + d) / FALL - .5) * wx * .86 + .25 * sin(clock * .9 + e * 6), cam.position.y + ws * (.5 - t), z);
+        spot.rotation.set(clock * (.5 + b) + a * 6, clock * (.4 + c) + b * 6, e * 6 + clock * .3);
+        spot.scale.setScalar((.7 + .7 * d) * near * min(1, ws / 7)); spot.updateMatrix(); falling.setMatrixAt(i, spot.matrix);
+      }
+      falling.instanceMatrix.needsUpdate = true;
+    }
+    if (paperBits) {
+      const t = clock - boom; paperBits.visible = boom >= 0 && t < 2.3;
+      if (paperBits.visible) for (let i = 0; i < BURST; i++) {
+        const [a, b, c, d, e] = luck[i], way = (a - .5) * 2.3, push = 4.2 + 5.5 * b, slow = (1 - Math.exp(-2.6 * t)) / 2.6;
+        spot.position.set(sin(way) * push * slow + .2 * sin(t * 5 + e * 6), .1 + cos(way) * push * slow - 1.5 * t * t, .35 + 2.2 * c * slow);
+        spot.rotation.set(t * (5 + 6 * d) + a * 6, t * (3 + 5 * e), b * 6 + t * 2);
+        spot.scale.setScalar(1.1 * clamp(t * 12) * clamp((2.3 - t) * 2.2)); spot.updateMatrix(); paperBits.setMatrixAt(i, spot.matrix);
+      }
+      paperBits.instanceMatrix.needsUpdate = true;
+    }
+  };
+  // pen: 0 chưa viết, tăng dần tới penEnd; -1 là hiện đủ
+  let penEnd = 0, penTime = 1;
+  const showAll = () => { if (quill.uPen.value < 0) return; quill.uPen.value = -1; quill.uBlank.value?.dispose(); quill.uBlank.value = null; dirty = true; };
+  const armPen = () => {
+    showAll();
+    const c = Paper.letter(state, .6, true), r = c.rows;
+    quill.uBlank.value = tex(c); quill.uPen.value = 0;
+    if (r) { quill.uRows.value.set(r.top, r.step, r.left, r.wide); penEnd = r.n + .3; penTime = clamp(r.n * .32, 1.4, 5); }
+    else { quill.uRows.value.set(0, 0, 0, 0); penEnd = 1; penTime = 1.6; }
   };
 
   // ---------- Dáng của cả cảnh theo một biến P ----------
@@ -299,6 +370,7 @@ function startScene(state, unlock) {
     wall.scale.set(wx, ws, 1); shade.scale.set(wx, ws, 1);
     const ls = min(ws, max(wx, ws * .6)) * .95;
     leaf.scale.set(ls, ls, 1); leaf.position.x += wx / 2 - ls * .46; leaf.position.y += ws / 2 - ls * .46;
+    flurry(dist, wx, ws);
     leaf.rotation.z = calm.matches ? 0 : .018 * sin(clock * .6);
     if (abs(now.s - 1) > 1e-4) cam.setViewOffset(view.w, view.h, now.x, now.y, view.w * now.s, view.h * now.s);
     else if (cam.view?.enabled) cam.clearViewOffset();
@@ -350,8 +422,9 @@ function startScene(state, unlock) {
   const view = { w: 1, h: 1 }, inset = { t: 70, b: 120, r: 0 }, want = { ...inset };
   const layout = () => {
     const p = $('panel'), open = !!p && !p.hidden, side = innerWidth > 720;
+    if (document.body.classList.contains('typing')) return; // bàn phím đang mở, cảnh 3D bị che
     // trên điện thoại, khi bảng viết thư mở thì cảnh 3D chỉ chiếm phần màn hình phía trên
-    view.w = innerWidth; view.h = innerHeight - (open && !side ? p.offsetHeight : 0);
+    view.w = innerWidth; view.h = innerHeight - (open && !side ? min(p.offsetHeight, innerHeight * .62) : 0);
     canvas.style.height = view.h + 'px';
     want.t = open && !side ? 64 : 76;
     want.r = open && side ? p.offsetWidth : 0;
@@ -377,12 +450,20 @@ function startScene(state, unlock) {
     keep(aim); dirty = true;
   };
   // jump: tới thẳng gần mặt cần xem, không diễn lại cả quá trình mở thư
-  const go = async (n, jump) => {
+  let queue = [], rest = 0;
+  const go = async (n, jump, auto) => {
+    if (!auto) queue = [];
     if (n !== goal) unzoom();
     if (n > 1 && unlock && !(await unlock())) return;
+    // chỉ viết dần khi thư vừa được rút ra, không viết lại lúc đang soạn
+    const editing = $('panel') && !$('panel').hidden;
+    if (n === 5 && goal < 5 && !jump && !editing && !calm.matches && state.reveal === 'dan') armPen();
+    else if (n !== 5 || jump) showAll();
     if (jump && abs(n - P) > 1) P = n > 1 ? n - 1 : 1;
     goal = n; label(); if (calm.matches) P = n; dirty = true;
   };
+  // Diễn lại từ đầu cho người viết xem thử
+  const play = () => { go(0); P = yaw = pitch = 0; boom = -1; queue = [1, 3, 5]; rest = .5; dirty = true; };
   $('next').onclick = () => go((STEP[goal] || STEP[1])[2]);
 
   // ---------- Kéo, chạm, vuốt ----------
@@ -449,7 +530,8 @@ function startScene(state, unlock) {
     if (d.moved) {
       if (d.pull) go(P > 3.28 ? 5 : 3);
       else if (P <= 1 && goal <= 1) { yaw += clamp(vYaw * .16, -.6, .6); settle(); }
-    } else if (e.type === 'pointerup') {
+    } else if (e.type === 'pointerup' && quill.uPen.value > 0) showAll();
+    else if (e.type === 'pointerup') {
       // Chạm có việc để làm (lật, bóc, rút thư) thì làm ngay, chạm hai lần chỉ phóng ở chỗ còn lại
       const twice = e.timeStamp - tap.t < 320 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 32;
       tap = { t: -1e9, x: e.clientX, y: e.clientY };
@@ -478,7 +560,14 @@ function startScene(state, unlock) {
     if (!(drag?.pull && drag.moved) && P !== goal) {
       const back = goal < P, seg = back ? Math.ceil(P) - 1 : P | 0;
       const v = dt / DUR[clamp(seg, 0, 4)] * (back ? 1.9 : 1);
+      const was = P;
       P = back ? max(goal, P - v) : min(goal, P + v); moving = true;
+      if (paperBits && was < 1.3 && P >= 1.3 && !calm.matches) boom = clock;
+    } else if (queue.length && P === goal && (rest -= dt) < 0) { rest = .45; go(queue.shift(), false, true); }
+    if (paperBits && boom >= 0) { if (clock - boom < 2.4) moving = true; else boom = -1; }
+    if (quill.uPen.value >= 0 && P > 4.9) {
+      quill.uPen.value += dt * penEnd / penTime; moving = true;
+      if (quill.uPen.value >= penEnd) showAll();
     }
     if (!drag && (abs(yaw) + abs(pitch) > .0005)) { const k = Math.exp(-dt * 4.5); yaw *= k; pitch *= k; moving = true; }
     for (const k in want) if (abs(want[k] - inset[k]) > .3) { inset[k] = calm.matches ? want[k] : lerp(inset[k], want[k], 1 - Math.exp(-dt * 7)); moving = true; }
@@ -498,7 +587,7 @@ function startScene(state, unlock) {
   fonts.then(() => { printed.clear(); pressed = ''; repaint(); });
   label(); layout(); requestAnimationFrame(tick);
   showZoom();
-  return { go, repaint, layout, unzoom, get p() { return P; }, get zoom() { return { ...now, z: 1 / now.s }; } };
+  return { go, play, repaint, layout, unzoom, get p() { return P; }, get zoom() { return { ...now, z: 1 / now.s }; } };
 }
 window.startScene = startScene;
 }

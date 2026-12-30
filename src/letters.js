@@ -14,6 +14,9 @@ export const STYLE = {
   sealColor: ['do', 'vang', 'hong', 'luc', 'cham', 'den'],
   sealMark: ['hoa', 'tim', 'sao', 'trang', 'chu'],
   deco: ['khong', 'tim', 'sao', 'sen', 'tet', 'tiec'],
+  fall: ['khong', 'hoa', 'tim', 'tet'],
+  burst: ['khong', 'giay'],
+  reveal: ['ngay', 'dan'],
 };
 const MAX_NAME = 28, MAX_BODY = 900, MAX_BYTES = 16 * 1024;
 // Ảnh nằm trong D1 nên phải có trần: mỗi ảnh 700 KB, tất cả ảnh 300 MB (base64 trong D1 chiếm hơn khoảng một phần ba)
