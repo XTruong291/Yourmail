@@ -29,8 +29,6 @@ header button{flex:none;min-height:44px;padding:0 18px}
 #account button{width:100%;margin-top:14px}
 #auth-msg{top:100%;right:20px;max-width:min(360px,calc(100vw - 40px));margin:0;padding:12px 16px;font-size:15px}
 #dock{position:fixed;inset:auto 0 0;padding:0 16px max(20px,env(safe-area-inset-bottom));text-align:center;pointer-events:none;display:flex;justify-content:center;align-items:flex-end;gap:10px}
-.round{flex:none;width:48px;padding:0;border-radius:50%;font-size:24px}
-.round[aria-disabled=true]{opacity:.55;cursor:default}
 .zoomed #hint{display:none}
 .zoomed #title{visibility:hidden}
 .zoomed .tools>button,.zoomed #dock button{box-shadow:0 2px 12px #14303d59}
@@ -91,9 +89,6 @@ button.line:hover{background:#0000000d}
 @media(max-width:480px){
   header{padding:14px 14px;gap:10px}
   .tools{gap:6px}
-  #dock .mid{flex:1}
-  #dock .row{gap:6px}
-  #dock .row button{padding:0 12px;font-size:14px}
   .tools>button:not(#me){padding:0 12px;font-size:14px}
 }
 #by-photo,#photo-tools,#ink-tools{display:grid;gap:14px}
@@ -123,3 +118,5 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--ink)}
 .corner{position:absolute;width:48px;min-height:48px;height:48px;padding:0;margin:-24px 0 0 -24px;border-radius:50%;background:none;touch-action:none;cursor:grab}
 .corner:hover{background:none}
 .corner::before{content:'';position:absolute;inset:12px;border-radius:50%;background:var(--red);border:3px solid #fff;box-shadow:0 1px 5px #0008}
+/* Thư là ảnh thì xem ngay trên cảnh 3D; nút này chỉ còn khi máy không hiển thị được 3D */
+.by-photo #scene:not([hidden])~#dock #read{display:none}

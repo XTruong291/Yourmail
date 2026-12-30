@@ -308,7 +308,7 @@ function startScene(state, unlock) {
   // Khung nhìn là một phần của khung gốc: góc trái trên (x, y), cỡ s = 1 / độ phóng.
   // x, y thay đổi tuyến tính theo s nên khi chuyển động, điểm được phóng luôn đứng yên.
   const MIN_ZOOM = .4, MAX_ZOOM = 3, now = { s: 1, x: 0, y: 0 }, aim = { ...now };
-  const zoomBtn = { out: $('zoom-out'), in: $('zoom-in') }, back = $('zoom-reset');
+  const back = $('zoom-reset');
   // Giữ phong bì hoặc tờ giấy trong màn hình. Lề chừa chỗ cho thanh trên và thanh dưới.
   const slide = (x, size, full, lo, hi) => {
     const a = min(lo, hi - size), b = max(lo, hi - size);
@@ -323,8 +323,6 @@ function startScene(state, unlock) {
     v.y = slide(v.y, view.h * v.s, view.h, cy - hh - want.t * v.s, cy + hh + want.b * v.s);
   };
   const showZoom = () => {
-    zoomBtn.out?.setAttribute('aria-disabled', aim.s > 1 / MIN_ZOOM - .001);
-    zoomBtn.in?.setAttribute('aria-disabled', aim.s < 1 / MAX_ZOOM + .001);
     const changed = abs(aim.s - 1) > .001;
     if (back) back.hidden = !changed;
     document.body.classList.toggle('zoomed', aim.s < .999);
@@ -337,10 +335,8 @@ function startScene(state, unlock) {
     showZoom(); dirty = true;
   };
   const zoomAt = (mx, my, z) => hold(aim.x + mx * aim.s, aim.y + my * aim.s, mx, my, z);
-  const zoomMid = k => zoomAt((view.w - want.r) / 2, (want.t + view.h - want.b) / 2, k / aim.s);
-  for (const [k, b] of [[1 / 1.5, zoomBtn.out], [1.5, zoomBtn.in]]) if (b) { b.hidden = false; b.onclick = () => zoomMid(k); }
   const unzoom = () => zoomAt(0, 0, 1);
-  if (back) back.onclick = () => { unzoom(); zoomBtn.in.focus(); };
+  if (back) back.onclick = () => { unzoom(); $('next').focus(); };
   // Safari trên iPhone: không cho cả trang phóng theo khi chụm trên cảnh 3D
   canvas.addEventListener('gesturestart', e => e.preventDefault());
   canvas.addEventListener('wheel', e => {

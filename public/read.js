@@ -42,7 +42,7 @@ async function load() {
       if (!p.ok) throw new Error('HTTP ' + p.status);
       const img = await picture(await p.blob());
       if (kind === 'paper') { state.back = { id: 1, img }; state.own = true; }
-      else { state.photo = { id: 1, kind, img }; state.mode = 'anh'; $('read').textContent = 'Xem ảnh thư'; }
+      else { state.photo = { id: 1, kind, img }; state.mode = 'anh'; document.body.classList.add('by-photo'); $('read').textContent = 'Xem ảnh thư'; }
     }));
     state.body = letter.body;
     opened = true; hint(scene ? before : ''); scene?.repaint();

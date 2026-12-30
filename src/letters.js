@@ -16,8 +16,8 @@ export const STYLE = {
   deco: ['khong', 'tim', 'sao', 'sen', 'tet', 'tiec'],
 };
 const MAX_NAME = 28, MAX_BODY = 900, MAX_BYTES = 16 * 1024;
-// Ảnh nằm trong D1 nên phải có trần: mỗi ảnh 700 KB, tất cả ảnh 350 MB
-const IMAGES = ['photo', 'ink', 'paper'], MAX_IMAGE = 700 * 1024, MAX_STORE = 350 * 1024 * 1024;
+// Ảnh nằm trong D1 nên phải có trần: mỗi ảnh 700 KB, tất cả ảnh 300 MB (base64 trong D1 chiếm hơn khoảng một phần ba)
+const IMAGES = ['photo', 'ink', 'paper'], MAX_IMAGE = 700 * 1024, MAX_STORE = 300 * 1024 * 1024;
 const PER_DAY = 20, DAY = 24 * 60 * 60 * 1000;
 
 export class HttpError extends Error {

@@ -83,6 +83,7 @@ function refresh() {
   $('own-pick').textContent = rear ? 'Đổi ảnh' : 'Dùng ảnh của bạn';
   $('own-use').setAttribute('aria-pressed', state.own);
   for (const b of $('papers').children) b.classList.toggle('off', state.own);
+  document.body.classList.toggle('by-photo', byPhoto);
   $('read').textContent = byPhoto ? 'Xem ảnh thư' : 'Đọc dạng chữ';
 }
 const say = (id, text) => { $(id).textContent = text; };
