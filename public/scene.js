@@ -226,20 +226,23 @@ function startScene(state, unlock) {
     const vw = max(120, view.w - inset.r), vh = max(120, view.h - inset.t - inset.b), tan = Math.tan(cam.fov * PI / 360);
     const unit = max(fw / vw, fh / vh), dist = unit * view.h / (2 * tan) + sheet.position.z * come;
     cam.position.set(inset.r / 2 * unit, cy + (inset.t - inset.b) / 2 * unit, dist);
-    const ws = (dist + 3.2) * 2 * tan * 1.02, wx = ws * cam.aspect;
-    for (const m of [wall, shade, leaf]) { m.position.x = cam.position.x; m.position.y = cam.position.y; }
+    hit.scale.setScalar(max(1, now.s * .6)); // hình nhỏ thì vùng chạm dấu sáp vẫn đủ rộng
+    // khi thu nhỏ thì tường giãn ra vừa bằng phần nhìn thấy, nên trông như đứng yên
+    const far = max(1, now.s), px = (dist + 3.2) * 2 * tan / view.h, ws = view.h * px * 1.02 * far, wx = ws * cam.aspect;
+    const ox = far > 1 ? now.x + view.w * (far - 1) / 2 : 0, oy = far > 1 ? now.y + view.h * (far - 1) / 2 : 0;
+    for (const m of [wall, shade, leaf]) { m.position.x = cam.position.x + ox * px; m.position.y = cam.position.y - oy * px; }
     wall.scale.set(wx, ws, 1); shade.scale.set(wx, ws, 1);
     const ls = min(ws, max(wx, ws * .6)) * .95;
     leaf.scale.set(ls, ls, 1); leaf.position.x += wx / 2 - ls * .46; leaf.position.y += ws / 2 - ls * .46;
     leaf.rotation.z = calm.matches ? 0 : .018 * sin(clock * .6);
-    if (now.s < 1) cam.setViewOffset(view.w, view.h, now.x, now.y, view.w * now.s, view.h * now.s);
+    if (abs(now.s - 1) > 1e-4) cam.setViewOffset(view.w, view.h, now.x, now.y, view.w * now.s, view.h * now.s);
     else if (cam.view?.enabled) cam.clearViewOffset();
   };
 
   // ---------- Thu phóng ----------
   // Khung nhìn là một phần của khung gốc: góc trái trên (x, y), cỡ s = 1 / độ phóng.
   // x, y thay đổi tuyến tính theo s nên khi chuyển động, điểm được phóng luôn đứng yên.
-  const MAX_ZOOM = 3, now = { s: 1, x: 0, y: 0 }, aim = { ...now };
+  const MIN_ZOOM = .4, MAX_ZOOM = 3, now = { s: 1, x: 0, y: 0 }, aim = { ...now };
   const zoomBtn = { out: $('zoom-out'), in: $('zoom-in') }, back = $('zoom-reset');
   // Giữ phong bì hoặc tờ giấy trong màn hình. Lề chừa chỗ cho thanh trên và thanh dưới.
   const slide = (x, size, full, lo, hi) => {
@@ -248,19 +251,23 @@ function startScene(state, unlock) {
   };
   const keep = v => {
     const [fw, fh] = FRAMES[goal], vw = view.w - want.r, vh = view.h - want.t - want.b;
+    // thu nhỏ: phong bì luôn ở giữa phần trống của màn hình
+    if (v.s > 1) { v.x = vw / 2 * (1 - v.s); v.y = (want.t + vh / 2) * (1 - v.s); return; }
     const unit = max(fw / max(120, vw), fh / max(120, vh)), cx = vw / 2, cy = want.t + vh / 2, hw = fw / 2 / unit, hh = fh / 2 / unit;
     v.x = slide(v.x, view.w * v.s, view.w, cx - hw, cx + hw);
     v.y = slide(v.y, view.h * v.s, view.h, cy - hh - want.t * v.s, cy + hh + want.b * v.s);
   };
   const showZoom = () => {
-    zoomBtn.out?.setAttribute('aria-disabled', aim.s > .999);
+    zoomBtn.out?.setAttribute('aria-disabled', aim.s > 1 / MIN_ZOOM - .001);
     zoomBtn.in?.setAttribute('aria-disabled', aim.s < 1 / MAX_ZOOM + .001);
-    if (back) back.hidden = aim.s > .999;
+    const changed = abs(aim.s - 1) > .001;
+    if (back) back.hidden = !changed;
     document.body.classList.toggle('zoomed', aim.s < .999);
   };
   // Phóng tới mức z, giữ điểm (bx, by) của khung gốc nằm ở (mx, my) trên màn hình
   const hold = (bx, by, mx, my, z, jump) => {
-    aim.s = 1 / clamp(z, 1, MAX_ZOOM); aim.x = bx - mx * aim.s; aim.y = by - my * aim.s; keep(aim);
+    if (jump && abs(z - 1) < .05) z = 1; // chụm gần cỡ ban đầu thì dính vào đó
+    aim.s = 1 / clamp(z, MIN_ZOOM, MAX_ZOOM); aim.x = bx - mx * aim.s; aim.y = by - my * aim.s; keep(aim);
     if (jump || calm.matches) Object.assign(now, aim);
     showZoom(); dirty = true;
   };
@@ -305,6 +312,7 @@ function startScene(state, unlock) {
     $('hint').textContent = s[0]; $('hint').hidden = !s[0]; $('next').textContent = s[1]; $('next').disabled = false;
     $('read').hidden = goal !== 5;
     want.b = !$('panel') || $('panel').hidden ? $('dock').offsetHeight + 14 : want.b;
+    keep(aim); dirty = true;
   };
   const go = async n => {
     if (n !== goal) unzoom();
@@ -386,7 +394,7 @@ function startScene(state, unlock) {
       if (what === 'seal') go(3);
       else if (what === 'env' && goal === 0) go(1);
       else if (what === 'env' && goal === 3) { if (P > 2.9) go(5); }
-      else if (twice) zoomAt(e.clientX, e.clientY, aim.s < .99 ? 1 : 2.2);
+      else if (twice) zoomAt(e.clientX, e.clientY, abs(aim.s - 1) > .01 ? 1 : 2.2);
       else tap.t = e.timeStamp;
     }
   };
