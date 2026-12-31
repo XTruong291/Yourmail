@@ -1,4 +1,4 @@
-(window.built ??= []).app = '2.14.2';
+(window.built ??= []).app = '2.15';
 {
 const $ = id => document.getElementById(id);
 const KEY = 'phong-bi-3d';

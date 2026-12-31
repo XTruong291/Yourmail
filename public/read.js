@@ -1,4 +1,4 @@
-(window.built ??= []).read = '2.14.2';
+(window.built ??= []).read = '2.15';
 // Trang người nhận mở thư. Nội dung chỉ được tải khi người đọc bóc thư.
 {
 const $ = id => document.getElementById(id);

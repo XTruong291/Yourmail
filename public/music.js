@@ -1,4 +1,4 @@
-(window.built ??= []).music = '2.14.2';
+(window.built ??= []).music = '2.15';
 // Nhạc nền. Không có tệp ghi âm nào: máy tự tạo tiếng đàn từ các nốt dưới đây, nguồn gốc ghi ở NHAC.md.
 const Music = (() => {
   const RATE = 24000, TAU = 2 * Math.PI;

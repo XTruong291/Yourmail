@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi" data-v="2.14.2">
+<html lang="vi" data-v="2.15">
 <head>
 <meta charset="utf-8">
 <title>Yourmail</title>
@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&family=Playwrite+VN&family=Dancing+Script&family=Patrick+Hand&family=Mali&family=Pangolin&family=Charm&family=Sriracha&display=swap">
-<link rel="stylesheet" href="style.css?v=2.14.2">
+<link rel="stylesheet" href="style.css?v=2.15">
 </head>
 <body>
 <canvas id="scene" aria-hidden="true"></canvas>
@@ -233,6 +233,7 @@
     <div class="row">
       <button id="copy">Sao chép</button>
       <button id="share" hidden>Chia sẻ</button>
+      <button id="show-qr">Mã QR</button>
     </div>
   </div>
   </div>
@@ -270,6 +271,15 @@
   <div class="row"><button type="button" id="trim-turn" class="line">Xoay</button><button type="button" id="trim-no" class="line">Hủy</button><button type="button" id="trim-ok">Dùng ảnh này</button></div>
 </dialog>
 
+<dialog id="qr" aria-labelledby="qr-title">
+  <div class="top"><h2 id="qr-title">Mã QR của lá thư</h2><button type="button" id="qr-close" class="line">Đóng</button></div>
+  <img id="qr-img" width="1200" height="1500" alt="" hidden>
+  <div id="qr-kinds" class="row" role="group" aria-label="Kiểu thiệp"></div>
+  <div class="row"><button type="button" id="qr-save">Tải ảnh</button><button type="button" id="qr-share" hidden>Chia sẻ ảnh</button></div>
+  <p id="qr-msg" class="note" role="status"></p>
+  <p class="note">Ai quét mã này đều mở được lá thư. Trên iPhone, bạn có thể giữ vào ảnh để lưu.</p>
+</dialog>
+
 <dialog id="sent" aria-labelledby="sent-title">
   <div class="top"><h2 id="sent-title">Thư đã gửi</h2><button id="sent-close" class="line">Đóng</button></div>
   <p class="note">Thư đã thu hồi, hoặc lâu không ai mở, có thể được dọn hẳn để lấy chỗ chứa.</p>
@@ -278,13 +288,13 @@
 </dialog>
 
 <script src="three.min.js"></script>
-<script src="paper.js?v=2.14.2"></script>
-<script src="scene.js?v=2.14.2"></script>
-<script src="photo.js?v=2.14.2"></script>
-<script src="music.js?v=2.14.2"></script>
-<script src="app.js?v=2.14.2"></script>
+<script src="paper.js?v=2.15"></script>
+<script src="scene.js?v=2.15"></script>
+<script src="photo.js?v=2.15"></script>
+<script src="music.js?v=2.15"></script>
+<script src="app.js?v=2.15"></script>
 <script type="module" src="auth.js"></script>
-<script type="module" src="send.js?v=2.14.2"></script>
+<script type="module" src="send.js?v=2.15"></script>
 <script>
 // Địa chỉ tệp kèm số bản nên điện thoại không dùng nhầm tệp cũ. Nếu vẫn lẫn (vừa đưa bản mới lên) hoặc thiếu tệp thì tải lại ngay
 // một lần duy nhất, trước khi trang bắt đầu. Không bao giờ tải lại lúc người xem đang dùng.

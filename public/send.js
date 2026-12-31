@@ -91,6 +91,36 @@ $('copy').onclick = async () => {
 $('share').hidden = !navigator.share;
 $('share').onclick = () => navigator.share({ title: 'Bạn có một lá thư', url: $('link').value }).catch(() => {});
 
+// ---------- Mã QR ----------
+// Mã được vẽ ngay trên máy này. Ảnh là <img> thật để iPhone giữ vào là lưu được, và có sẵn trước khi bấm chia sẻ.
+let qr = null, about = null, kind = 'phong', shot = null, turn = 0;
+const clear = () => { if ($('qr-img').src) URL.revokeObjectURL($('qr-img').src); $('qr-img').removeAttribute('src'); $('qr-img').hidden = true; shot = null; $('qr-save').disabled = $('qr-share').disabled = true; };
+async function drawQr() {
+  const me = ++turn, a = about; $('qr-msg').textContent = 'Đang tạo mã…'; $('qr-save').disabled = $('qr-share').disabled = true;
+  try {
+    qr ??= await import('./qr.js?v=' + document.documentElement.dataset.v).catch(() => { throw new Error(FAIL); });
+    await Promise.race([Promise.all([document.fonts.load(Paper.hand({ font: a.font }, 90), 'Gửi ' + a.to), document.fonts.load(`600 44px ${Paper.SANS}`, 'Quét để mở thư')]).catch(() => {}), new Promise(r => setTimeout(r, 3000))]);
+    if (me !== turn) return;
+    const c = qr.card(kind, a, Paper), blob = await new Promise(r => c.toBlob(r, 'image/png')); c.width = c.height = 0;
+    if (me !== turn) return;
+    if (!blob) throw new Error('Chưa tạo được ảnh mã QR. Hãy thử lại.');
+    clear(); shot = new File([blob], 'ma-qr-la-thu.png', { type: 'image/png' });
+    $('qr-img').src = URL.createObjectURL(shot); $('qr-img').alt = `Mã QR để mở lá thư gửi ${a.to}`; $('qr-img').hidden = false;
+    $('qr-share').hidden = !navigator.canShare?.({ files: [shot] }); $('qr-save').disabled = $('qr-share').disabled = false; $('qr-msg').textContent = '';
+  } catch (e) { if (me === turn) { clear(); $('qr-msg').textContent = e.message; } }
+  for (const b of $('qr-kinds').children) b.setAttribute('aria-pressed', b.dataset.kind === kind);
+}
+for (const [k, name] of [['phong', 'Phong bì'], ['tim', 'Trái tim'], ['tron', 'Đơn giản']]) {
+  const b = document.createElement('button'); b.type = 'button'; b.dataset.kind = k; b.textContent = name; b.setAttribute('aria-pressed', k === kind);
+  b.onclick = () => { kind = k; drawQr(); }; $('qr-kinds').append(b);
+}
+const showQr = a => { about = { to: 'bạn', ...Paper.DEFAULTS, color: 'cham', ...a }; clear(); $('qr').showModal(); drawQr(); };
+$('show-qr').onclick = () => { const { to, color, sealColor, font } = window.draft; showQr({ link: $('link').value, to: to.trim() || 'bạn', color, sealColor, font }); };
+$('qr-save').onclick = () => { const a = document.createElement('a'); a.href = $('qr-img').src; a.download = shot.name; a.click(); };
+$('qr-share').onclick = () => navigator.share({ files: [shot] }).catch(() => {});
+$('qr-close').onclick = () => $('qr').close();
+$('qr').addEventListener('close', () => { turn++; clear(); });
+
 // ---------- Thư đã gửi ----------
 const el = (tag, text, cls) => {
   const e = document.createElement(tag);
@@ -110,7 +140,7 @@ function item(l) {
     row.replaceChildren();
     if (asking) {
       const yes = el('button', asking === 'delete' ? 'Xóa hẳn' : 'Thu hồi'), no = el('button', 'Giữ lại', 'line');
-      no.onclick = () => { draw(); (asking === 'delete' ? row.lastChild : row.children[1]).focus(); };
+      no.onclick = () => { draw(); (asking === 'delete' ? row.lastChild : row.children[2]).focus(); };
       yes.onclick = async () => {
         yes.disabled = no.disabled = true;
         $('sent-msg').textContent = '';
@@ -126,11 +156,12 @@ function item(l) {
       };
       row.append(yes, no); no.focus();
     } else {
-      const c = el('button', 'Sao chép'), r = el('button', 'Thu hồi', 'line'), d = el('button', 'Xóa hẳn', 'line');
+      const c = el('button', 'Sao chép'), q = el('button', 'Mã QR', 'line'), r = el('button', 'Thu hồi', 'line'), d = el('button', 'Xóa hẳn', 'line');
       c.onclick = async () => { if (!await copy(l.link, c)) $('sent-msg').textContent = 'Trình duyệt không cho chép. Link: ' + l.link; };
+      q.onclick = () => showQr({ link: l.link, to: l.to || 'bạn' });
       r.onclick = () => draw('revoke');
       d.onclick = () => draw('delete');
-      row.append(...(l.status === 'revoked' ? [d] : [c, r, d]));
+      row.append(...(l.status === 'revoked' ? [d] : [c, q, r, d]));
     }
   };
   draw();
@@ -149,6 +180,7 @@ $('sent-close').onclick = () => $('sent').close();
 
 onUser(u => {
   user = u;
+  if (!u && $('qr').open) $('qr').close();
   if (!u && $('sent').open) $('sent').close();
   if ($('result').hidden && !get.disabled) idle();
 });
