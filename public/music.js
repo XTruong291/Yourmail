@@ -1,4 +1,4 @@
-(window.built ??= []).push('2.9.1');
+(window.built ??= []).push('2.10');
 // Nhạc nền. Không có tệp ghi âm nào: máy tự tạo tiếng đàn từ các nốt dưới đây, nguồn gốc ghi ở NHAC.md.
 const Music = (() => {
   const RATE = 24000, TAU = 2 * Math.PI;
@@ -101,12 +101,33 @@ const Music = (() => {
   // ---------- Phát ----------
   let ctx = null, gain = null, source = null, want = '', playing = '';
   const made = new Map();
+  // Nhạc của người viết: load trả về các byte của đoạn nhạc
+  let load = null;
+  const own = f => { load = f; made.delete('rieng'); if (playing === 'rieng') hush(); };
+  async function clip() {
+    const bytes = await load(), m = await import('/clip.js');
+    let parts = [], rate = m.RATE;
+    if (m.kind(bytes) === 'audio/wav') parts = [m.decode(bytes)];
+    else { const b = await ctx.decodeAudioData(bytes.slice().buffer); rate = b.sampleRate; for (let i = 0; i < Math.min(2, b.numberOfChannels); i++) parts.push(b.getChannelData(i).slice()); }
+    // cuối đoạn tan dần vào đầu đoạn để lặp lại êm; âm lượng đưa về ngang các bài có sẵn
+    const n = parts[0].length, x = Math.min(Math.round(rate * 1.5), n >> 2);
+    let top = 1e-4, sum = 1e-6;
+    for (const p of parts) for (let i = 0; i < n; i++) { top = Math.max(top, Math.abs(p[i])); sum += p[i] * p[i]; }
+    const k = Math.min(.7 / top, .14 / Math.sqrt(sum / n / parts.length));
+    return { rate, parts: parts.map(p => {
+      const o = p.slice(0, n - x);
+      for (let i = 0; i < x; i++) { const t = i / x * Math.PI / 2; o[i] = p[i] * Math.sin(t) + p[n - x + i] * Math.cos(t); }
+      for (let i = 0; i < o.length; i++) o[i] *= k;
+      return o;
+    }) };
+  }
+  const prepare = async kind => kind === 'rieng' ? clip() : { rate: RATE, parts: [await render(kind)] };
   const hush = () => { if (!source) return; const s = source; source = null; playing = ''; gain.gain.cancelScheduledValues(0); gain.gain.setTargetAtTime(0, ctx.currentTime, .12); s.stop(ctx.currentTime + .6); };
   const wake = () => { if (ctx && want && !document.hidden && ctx.state !== 'running') ctx.resume().catch(() => {}); };
   // Phải gọi ngay trong lúc người dùng chạm, nếu không trình duyệt sẽ chặn tiếng
   async function play(kind) {
     const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!TUNES[kind] || !Ctx) return stop();
+    if (!(TUNES[kind] || (kind === 'rieng' && load)) || !Ctx) return stop();
     want = kind;
     if (!ctx) {
       ctx = new Ctx();
@@ -117,15 +138,17 @@ const Music = (() => {
     wake();
     if (playing === kind) return;
     hush();
-    if (!made.has(kind)) made.set(kind, render(kind));
-    const data = await made.get(kind);
-    if (want !== kind || playing === kind) return;
+    if (!made.has(kind)) made.set(kind, prepare(kind));
+    const job = made.get(kind);
+    let data;
+    try { data = await job; } catch { if (made.get(kind) === job) made.delete(kind); return; }
+    if (made.get(kind) !== job || want !== kind || playing === kind) return;
     hush();
-    const b = ctx.createBuffer(1, data.length, RATE); b.getChannelData(0).set(data);
+    const b = ctx.createBuffer(data.parts.length, data.parts[0].length, data.rate); data.parts.forEach((p, i) => b.getChannelData(i).set(p));
     source = ctx.createBufferSource(); source.buffer = b; source.loop = true;
     gain = ctx.createGain(); gain.gain.setValueAtTime(0, ctx.currentTime); gain.gain.linearRampToValueAtTime(.5, ctx.currentTime + 2.5);
     source.connect(gain).connect(ctx.destination); source.start(); playing = kind;
   }
   const stop = () => { want = ''; hush(); };
-  return { play, stop, render, RATE, TUNES, get playing() { return playing; }, get state() { return ctx?.state; } };
+  return { play, stop, own, render, RATE, TUNES, get playing() { return playing; }, get state() { return ctx?.state; } };
 })();

@@ -25,7 +25,7 @@ export const sign = async (o = {}, head = {}, k = good) => {
 // Database thật (SQLite) chạy đúng các tệp migration, bọc theo cách gọi của D1
 const makeDb = () => {
   const db = new DatabaseSync(':memory:');
-  for (const f of ['0001_users', '0002_letters', '0003_letter_style', '0004_letter_images', '0005_letter_memories']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  for (const f of ['0001_users', '0002_letters', '0003_letter_style', '0004_letter_images', '0005_letter_memories', '0006_letter_music']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const DB = { batch: async list => {
     db.exec('BEGIN');
     try { const out = []; for (const s of list) out.push(await s.all()); db.exec('COMMIT'); return out; }

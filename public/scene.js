@@ -1,4 +1,4 @@
-(window.built ??= []).push('2.9.1');
+(window.built ??= []).push('2.10');
 {
 // ---------- Cảnh 3D ----------
 // Đổi màu nền và màu chữ của trang theo phông nền đang chọn
@@ -528,7 +528,7 @@ function startScene(state, unlock) {
       const m = state.memories[gaze]; found = true;
       s[0] = `Ảnh ${gaze + 1}/${n}${m.caption ? ': ' + m.caption : ''}`; s[1] = 'Đọc lại thư';
     } else if (goal === 5 && n && !found) s[0] = 'Chạm vào ảnh để xem.';
-    $('hint').textContent = s[0]; $('hint').hidden = !s[0]; $('next').textContent = s[1]; $('next').disabled = false;
+    $('hint').textContent = s[0]; $('hint').hidden = !s[0]; $('hint').classList.toggle('chip', goal === 5 && !album); $('next').textContent = s[1]; $('next').disabled = false;
     // Cảnh 3D không đọc được bằng trình đọc màn hình, nên thư đã mở có thêm bản chữ ẩn
     const words = goal === 5 ? [`Gửi ${state.to},`, state.mode === 'anh' ? 'Lá thư là một ảnh viết tay.' : state.body, state.from, ...(state.memories ?? []).map((m, i) => `Ảnh ${i + 1}: ${m.caption || 'không có lời ghi'}`)].join('\n') : '';
     if ($('plain') && $('plain').textContent !== words) $('plain').textContent = words;
@@ -542,10 +542,12 @@ function startScene(state, unlock) {
   };
   // jump: tới thẳng gần mặt cần xem, không diễn lại cả quá trình mở thư
   let queue = [], rest = 0;
+  // Máy tắt chuyển động: cảnh đổi ngay, chỉ mờ rồi hiện trong chốc lát
+  const blink = () => { if (calm.matches) canvas.animate?.([{ opacity: 0 }, { opacity: 1 }], 220); };
   const go = async (n, jump, auto) => {
     if (!auto) queue = [];
     album = false; over = -1;
-    if (n !== goal) unzoom();
+    if (n !== goal) { unzoom(); blink(); }
     if (n > 1 && unlock && !(await unlock())) return;
     // chỉ viết dần khi thư vừa được rút ra, không viết lại lúc đang soạn
     const editing = $('panel') && !$('panel').hidden;
@@ -559,9 +561,9 @@ function startScene(state, unlock) {
   // Đưa tấm thứ i lại gần
   const show = i => {
     if (goal !== 5 || !state.memories?.length) return;
-    const n = state.memories.length; showAll(); unzoom(); album = true; over = -1; gaze = (i + n) % n; label();
+    const n = state.memories.length; blink(); showAll(); unzoom(); album = true; over = -1; gaze = (i + n) % n; label();
   };
-  const shut = () => { unzoom(); album = false; over = -1; label(); };
+  const shut = () => { blink(); unzoom(); album = false; over = -1; label(); };
   // Khi đang soạn: tới thẳng chỗ xem ảnh
   const display = i => { go(5, true).then(() => { if (state.memories?.length) show(i); }); };
   if ($('album')) $('album').onclick = () => show(album ? gaze + 1 : 0);

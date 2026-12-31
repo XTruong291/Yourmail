@@ -3,6 +3,8 @@
 Yourmail không dùng tệp ghi âm nào. `public/music.js` chứa nốt nhạc và tự tạo tiếng đàn ngay trên máy người nghe.
 Phần hòa âm và phần tạo tiếng của cả năm bản do dự án tự viết.
 
+Riêng mục "Nhạc của bạn" là tệp do người viết thư tự chọn cho lá thư của họ, không nằm trong kho mã này.
+
 | Khóa | Tên trên trang | Giai điệu | Quyền |
 |---|---|---|---|
 | `piano` | Piano nhẹ | Tự sáng tác cho Yourmail | Của dự án |

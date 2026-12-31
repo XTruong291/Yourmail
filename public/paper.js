@@ -1,4 +1,4 @@
-(window.built ??= []).push('2.9.1');
+(window.built ??= []).push('2.10');
 // Mọi hình in trên giấy đều vẽ bằng canvas: mặt trước, lá thư, hoa văn lót, tem, dấu sáp.
 const Paper = (() => {
   const SANS = '"Be Vietnam Pro",system-ui,sans-serif';
@@ -66,7 +66,7 @@ const Paper = (() => {
     fall: { khong: { name: 'Không' }, hoa: { name: 'Cánh hoa' }, tim: { name: 'Trái tim' }, tet: { name: 'Hoa mai, hoa đào' } },
     burst: { khong: { name: 'Không' }, giay: { name: 'Pháo giấy' } },
     reveal: { ngay: { name: 'Hiện ngay' }, dan: { name: 'Hiện dần' } },
-    music: { khong: { name: 'Không' }, piano: { name: 'Piano nhẹ' }, dan: { name: 'Đàn guitar' }, hop: { name: 'Hộp nhạc' }, tet: { name: 'Ngày xuân' }, sinh: { name: 'Sinh nhật' } },
+    music: { khong: { name: 'Không' }, piano: { name: 'Piano nhẹ' }, dan: { name: 'Đàn guitar' }, hop: { name: 'Hộp nhạc' }, tet: { name: 'Ngày xuân' }, sinh: { name: 'Sinh nhật' }, rieng: { name: 'Nhạc của bạn' } },
   };
   const DEFAULTS = Object.fromEntries(Object.entries(STYLE).map(([k, all]) => [k, Object.keys(all)[0]]));
   // Bộ phối sẵn: bấm một lần là đổi hết

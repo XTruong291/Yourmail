@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi" data-v="2.9.1">
+<html lang="vi" data-v="2.10">
 <head>
 <meta charset="utf-8">
 <title>Yourmail</title>
@@ -193,7 +193,17 @@
     <fieldset>
       <legend>Nhạc nền</legend>
       <div id="musics" class="choices"></div>
-      <div class="files"><button type="button" id="music-hush" class="line" hidden>Dừng nghe thử</button></div>
+      <div class="files">
+        <label class="file"><span id="clip-pick">Tải nhạc lên</span><input id="clip-file" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav"></label>
+        <button type="button" id="music-hush" class="line" hidden>Nghe thử</button>
+        <button type="button" id="clip-drop" class="line" hidden>Bỏ nhạc</button>
+      </div>
+      <p id="clip-msg" class="note" role="status"></p>
+      <div id="clip-tools" hidden>
+        <canvas id="clip-wave" aria-hidden="true"></canvas>
+        <label for="clip-start" id="clip-row"><span id="clip-range"></span><input id="clip-start" type="range" min="0" step="1"></label>
+        <p class="note">Chỉ dùng bài bạn có quyền chia sẻ. Bạn chịu trách nhiệm về bài mình chọn.</p>
+      </div>
       <p class="note">Bấm để nghe thử. Người nhận nghe từ lần chạm đầu tiên và có nút tắt.</p>
     </fieldset>
   </div>

@@ -6,9 +6,9 @@ const NOTE = 'Ai có link đều đọc được lá thư này.';
 const ERRORS = {
   400: 'Lá thư chưa có nội dung hoặc quá dài.',
   401: 'Phiên đăng nhập đã hết. Hãy đăng nhập lại.',
-  413: 'Ảnh quá nặng. Hãy thử ảnh khác.',
-  415: 'Ảnh này không đúng loại. Hãy chọn ảnh JPEG, PNG hoặc WebP.',
-  507: 'Yourmail tạm hết chỗ chứa ảnh. Thư gõ chữ, không kèm ảnh, vẫn gửi được.',
+  413: 'Ảnh hoặc nhạc quá nặng. Hãy thử tệp khác.',
+  415: 'Ảnh hoặc nhạc không đúng loại. Ảnh nên là JPEG, PNG hoặc WebP; nhạc nên là MP3.',
+  507: 'Yourmail tạm hết chỗ chứa. Thư không kèm ảnh và nhạc riêng vẫn gửi được.',
   429: 'Bạn đã gửi 20 lá thư trong 24 giờ qua. Hãy thử lại sau.',
 };
 const FAIL = 'Chưa kết nối được. Hãy kiểm tra mạng rồi thử lại.';
@@ -63,9 +63,10 @@ get.onclick = async () => {
     const letter = { to, from, body: byPhoto ? '' : body, color, style, memories: rest.memories.map(m => ({ frame: m.frame, caption: m.caption })) };
     const images = [...(byPhoto ? [[rest.photo.kind, rest.photo.img]] : []), ...(rest.own && rest.back ? [['paper', rest.back.img]] : [])];
     let data = letter;
-    if (images.length || rest.memories.length) {
+    if (images.length || rest.memories.length || rest.music === 'rieng') {
       data = new FormData(); data.append('letter', JSON.stringify(letter));
       for (const [kind, img] of images) data.append(kind, await Photo.pack(img), kind + '.jpg');
+      if (rest.music === 'rieng') data.append('music', new Blob([rest.clip.data]), 'nhac');
       for (const [i, m] of rest.memories.entries()) data.append('memory' + i, await Photo.pack(m.img, 250 * 1024), `memory${i}.jpg`);
     }
     const { link } = await api('', data);

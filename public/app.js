@@ -1,4 +1,4 @@
-(window.built ??= []).push('2.9.1');
+(window.built ??= []).push('2.10');
 {
 const $ = id => document.getElementById(id);
 const KEY = 'phong-bi-3d';
@@ -16,12 +16,12 @@ try {
   for (const k of ['to', 'from', 'body']) if (typeof saved[k] === 'string') state[k] = saved[k];
   for (const [k, all] of Object.entries({ color: Paper.COLORS, ...Paper.STYLE, mode: MODES, photoKind: KINDS, photoTint: TINTS })) if (Object.hasOwn(all, saved[k])) state[k] = saved[k];
   if (saved.photoStrength >= 0 && saved.photoStrength <= 100) state.photoStrength = +saved.photoStrength;
-  lost = saved.had ?? {};
+  lost = saved.had ?? {}; if (state.music === 'rieng') state.music = 'khong';
 } catch {}
 const save = () => {
   // Ảnh quá lớn để cất vào bản nháp, chỉ ghi là đã từng có
-  const { photo, back, own, memories, ...rest } = state;
-  try { localStorage.setItem(KEY, JSON.stringify({ ...rest, had: { photo: !!photo, back: !!back, memories: memories.length > 0 } })); } catch {}
+  const { photo, back, own, memories, clip, ...rest } = state;
+  try { localStorage.setItem(KEY, JSON.stringify({ ...rest, had: { photo: !!photo, back: !!back, memories: memories.length > 0, music: !!clip } })); } catch {}
   dispatchEvent(new Event('draft'));
 };
 
@@ -187,9 +187,74 @@ choices('bursts', 'burst', Paper.STYLE.burst, 1, () => '');
 choices('reveals', 'reveal', Paper.STYLE.reveal, 5, () => '');
 choices('musics', 'music', Paper.STYLE.music, 0, () => '');
 // Nghe thử ngay khi chọn; đóng bảng, đổi mục hay bấm dừng thì im
-const listen = on => { on && state.music !== 'khong' ? Music.play(state.music) : Music.stop(); $('music-hush').hidden = !on || state.music === 'khong'; };
+let hearing = false;
+const listen = on => { hearing = on && state.music !== 'khong'; hearing ? Music.play(state.music) : Music.stop(); $('music-hush').hidden = state.music === 'khong'; $('music-hush').textContent = hearing ? 'Dừng nghe thử' : 'Nghe thử'; };
 $('musics').addEventListener('click', e => { if (e.target.closest('button')) listen(true); });
-$('music-hush').onclick = () => { listen(false); $('musics').querySelector('[aria-pressed=true]').focus(); };
+$('music-hush').onclick = () => listen(!hearing);
+
+// ---------- Nhạc của bạn ----------
+// clip: {total, peaks, mono, mp3, start, data}. data là đoạn sẽ gửi đi, cũng chính là đoạn nghe thử.
+const mine = $('musics').lastChild, clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+let Clip = null, later = 0;
+const span = c => Math.min(Clip.SECONDS, c.total);
+function drawClip() {
+  const c = state.clip; mine.hidden = $('clip-tools').hidden = $('clip-drop').hidden = !c; $('clip-pick').textContent = c ? 'Đổi bài khác' : 'Tải nhạc lên';
+  if (!c) return;
+  $('clip-row').hidden = c.total <= Clip.SECONDS + 1; $('clip-start').max = Math.max(0, Math.floor(c.total - Clip.SECONDS)); $('clip-start').value = c.start;
+  $('clip-range').textContent = `Đoạn từ ${clock(c.start)} đến ${clock(c.start + span(c))}`; $('clip-start').setAttribute('aria-valuetext', $('clip-range').textContent);
+  const v = $('clip-wave'), W = v.width = 640, H = v.height = 112, g = v.getContext('2d'), n = c.peaks.length, a = c.start / c.total, z = (c.start + span(c)) / c.total;
+  g.fillStyle = '#f2b43055'; g.fillRect(a * W, 0, (z - a) * W, H);
+  c.peaks.forEach((p, i) => { const t = (i + .5) / n, h = Math.max(3, p * (H - 12)); g.fillStyle = t >= a && t <= z ? '#14303d' : '#14303d59'; g.fillRect(i * W / n, (H - h) / 2, W / n * .65, h); });
+}
+function cutClip() {
+  const c = state.clip; c.data = null;
+  if (c.mp3) { const d = Clip.cutMp3(c.mp3.bytes, c.mp3.all, c.start); if (d.length <= Clip.MAX_CLIP) c.data = d; }
+  c.data ??= Clip.encode(c.mono.subarray(Math.round(c.start * Clip.RATE), Math.round((c.start + span(c)) * Clip.RATE)));
+  Music.own(async () => c.data); save();
+}
+// Biết độ dài trước khi giải mã, vì giải mã cả bài rất dài sẽ làm điện thoại hết bộ nhớ
+const lengthOf = file => new Promise(done => {
+  const a = new Audio(), u = URL.createObjectURL(file), end = v => { URL.revokeObjectURL(u); done(v); };
+  a.preload = 'metadata'; a.onloadedmetadata = () => end(a.duration); a.onerror = () => end(NaN); setTimeout(() => end(NaN), 6000); a.src = u;
+});
+async function readMusic(file) {
+  if (file.size > 30 * 1024 * 1024) throw new Error('Tệp này nặng quá 30 MB. Hãy chọn tệp nhẹ hơn.');
+  Clip ??= await import('/clip.js');
+  const bytes = new Uint8Array(await file.arrayBuffer()), all = Clip.frames(bytes), long = all ? all.length * all[0].sec : await lengthOf(file);
+  if (long > 600 || (!(long > 0) && file.size > 10 * 1024 * 1024)) throw new Error('Bài này dài quá 10 phút. Hãy chọn bài ngắn hơn.');
+  const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  let b;
+  try { b = await new Off(1, 1, Clip.RATE).decodeAudioData(bytes.slice().buffer); } catch { throw new Error('Không đọc được tệp này. Hãy chọn tệp nhạc MP3, M4A hoặc WAV.'); }
+  if (b.duration < 3) throw new Error('Đoạn nhạc này ngắn quá. Hãy chọn bài dài hơn 3 giây.');
+  const rest = () => new Promise(r => setTimeout(r)), n = b.numberOfChannels, mono = new Float32Array(b.length), many = 160, peaks = new Array(many).fill(0);
+  for (let k = 0; k < n; k++) { const d = b.getChannelData(k); for (let i = 0; i < d.length; i++) mono[i] += d[i] / n; await rest(); }
+  for (let i = 0; i < mono.length; i++) { const k = Math.floor(i / mono.length * many), v = Math.abs(mono[i]); if (v > peaks[k]) peaks[k] = v; }
+  const top = Math.max(...peaks); if (top < .001) throw new Error('Tệp này không có tiếng. Hãy chọn bài khác.');
+  return { total: b.duration, peaks: peaks.map(p => p / top), mono, start: 0, mp3: all && Math.abs(long - b.duration) < 1 ? { bytes, all } : null };
+}
+$('clip-file').onchange = async () => {
+  const file = $('clip-file').files[0]; $('clip-file').value = '';
+  if (!file) return;
+  listen(false); say('clip-msg', 'Đang đọc bài nhạc…');
+  await new Promise(r => setTimeout(r, 30));
+  try {
+    state.clip = await readMusic(file); state.music = 'rieng'; cutClip(); drawClip(); mark(); listen(false);
+    say('clip-msg', 'Đã xong. Kéo để chọn đoạn, rồi bấm "Nghe thử".');
+    $('clip-tools').scrollIntoView({ block: 'nearest' });
+  } catch (e) { say('clip-msg', e.message); }
+};
+const moveClip = s => {
+  const c = state.clip; c.start = Math.max(0, Math.min(Math.floor(c.total - span(c)), Math.round(s))); drawClip();
+  clearTimeout(later); later = setTimeout(() => { if (state.clip !== c) return; cutClip(); if (hearing) listen(true); }, 250);
+};
+$('clip-start').oninput = () => moveClip(+$('clip-start').value);
+$('clip-wave').onpointerdown = $('clip-wave').onpointermove = e => {
+  if (e.type === 'pointerdown') { try { e.target.setPointerCapture(e.pointerId); } catch {} } else if (!e.buttons) return;
+  const r = e.target.getBoundingClientRect(), c = state.clip; moveClip((e.clientX - r.left) / r.width * c.total - span(c) / 2);
+};
+$('clip-drop').onclick = () => { delete state.clip; state.music = 'khong'; Music.own(null); drawClip(); mark(); listen(false); save(); say('clip-msg', ''); $('clip-file').focus(); };
+drawClip(); listen(false);
+if (lost.music) say('clip-msg', 'Tải lại trang làm mất bài nhạc của bạn. Hãy chọn lại bài.');
 mark(); refresh();
 for (const { name, ...set } of Object.values(Paper.PRESETS)) {
   const b = document.createElement('button');

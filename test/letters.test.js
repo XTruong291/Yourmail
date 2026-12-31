@@ -94,7 +94,7 @@ test('lưu kiểu thư; chỉ nhận khóa và giá trị có thật', async () 
   assert.deepEqual(await get({ font: 'mem', size: 'lon', align: 'giua', ink: 'nau', stamp: 'meo', sealColor: 'vang', sealMark: 'chu', deco: 'tet' }), { font: 'mem', size: 'lon', align: 'giua', ink: 'nau', stamp: 'meo', sealColor: 'vang', sealMark: 'chu', deco: 'tet' });
   assert.equal(await get(null), null);
   const n = s.rows('letters').length;
-  for (const style of ['dem', ['dem'], 5, { paper: 'x' }, { ink: 'trang' }, { font: 'Arial' }, { size: 60 }, { sealMark: 'A' }, { deco: 1 }, { fall: 'tuyet' }, { burst: 'hoa' }, { reveal: true }, { music: 'nhac' }, { music: ['tet'] }, { paper: null }, { scene: 'constructor' }, { scene: ['dem'] }, { la: 1 }, JSON.parse('{"__proto__":"gach"}')])
+  for (const style of ['dem', ['dem'], 5, { paper: 'x' }, { ink: 'trang' }, { font: 'Arial' }, { size: 60 }, { sealMark: 'A' }, { deco: 1 }, { fall: 'tuyet' }, { burst: 'hoa' }, { reveal: true }, { music: 'nhac' }, { music: ['tet'] }, { music: 'rieng' }, { paper: null }, { scene: 'constructor' }, { scene: ['dem'] }, { la: 1 }, JSON.parse('{"__proto__":"gach"}')])
     assert.equal((await send(s, { style })).status, 400, JSON.stringify(style));
   assert.equal(s.rows('letters').length, n);
 });
@@ -119,7 +119,7 @@ test('mọi tệp giao diện cùng một số phiên bản', () => {
 
 test('nhạc nền: khớp danh sách, đủ to, không vỡ tiếng và nối vòng êm', async () => {
   const window = {}, Music = new Function('window', readFileSync(new URL('../public/music.js', import.meta.url), 'utf8') + ';return Music')(window);
-  assert.deepEqual(['khong', ...Object.keys(Music.TUNES)].sort(), [...STYLE.music].sort());
+  assert.deepEqual(['khong', 'rieng', ...Object.keys(Music.TUNES)].sort(), [...STYLE.music].sort());
   for (const [k, t] of Object.entries(Music.TUNES)) {
     for (const [at, , long, vol] of t.notes()) assert.ok(at >= 0 && at < t.beats && long > 0 && vol > 0, k);
     const d = await Music.render(k, () => {}), sec = d.length / Music.RATE;

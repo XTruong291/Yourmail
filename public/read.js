@@ -1,9 +1,11 @@
-(window.built ??= []).push('2.9.1');
+(window.built ??= []).push('2.10');
 // Trang người nhận mở thư. Nội dung chỉ được tải khi người đọc bóc thư.
 {
 const $ = id => document.getElementById(id);
 const url = '/api/letters/' + encodeURIComponent(location.pathname.split('/')[2] || '-');
 const state = { to: '', from: '', body: '', color: 'cham', ...Paper.DEFAULTS };
+let gotClip = null;
+const ownClip = new Promise(r => { gotClip = r; });
 let scene = null, opened = false, pending = null;
 
 // Chỉ tải Firebase nếu trình duyệt này từng đăng nhập, để người viết tự xem thư không bị tính là đã mở
@@ -50,6 +52,8 @@ async function load() {
       if (!p.ok) throw new Error('HTTP ' + p.status);
       return { ...m, id: i, img: await picture(await p.blob()) };
     }));
+    // Nhạc riêng tải sau, không bắt người đọc phải chờ; hỏng thì thư vẫn đọc được
+    if (letter.music) fetch(url + '/music', { headers: token ? { Authorization: 'Bearer ' + token } : {} }).then(async p => { if (p.ok) gotClip(new Uint8Array(await p.arrayBuffer())); }).catch(() => {});
     state.body = letter.body;
     opened = true; hint(scene ? before : ''); scene?.repaint();
     return true;
@@ -95,6 +99,7 @@ async function begin() {
   const { style, ...rest } = letter;
   Object.assign(state, rest, style, { to: letter.to || 'bạn' });
   dressPage(state); showMusic();
+  if (state.music === 'rieng') Music.own(() => ownClip); // chỉ có sau khi bóc thư
   try { scene = startScene(state, unlock); } catch (e) { console.error(e); }
   if (!scene) {
     $('scene').hidden = true; $('next').hidden = true; $('read').hidden = false;
