@@ -23,11 +23,12 @@ export const STYLE = {
 };
 const MAX_NAME = 28, MAX_BODY = 900, MAX_BYTES = 16 * 1024;
 // Ảnh nằm trong D1 nên phải có trần: mỗi ảnh 700 KB, tất cả ảnh 300 MB (base64 trong D1 chiếm hơn khoảng một phần ba)
-const IMAGES = ['photo', 'ink', 'paper'], MAX_IMAGE = 700 * 1024, MAX_STORE = 300 * 1024 * 1024;
+const IMAGES = ['photo', 'ink', 'paper'], MAX_IMAGE = 700 * 1024;
+export const MAX_STORE = 300 * 1024 * 1024;
 // Ảnh kỷ niệm: tối đa ba tấm, tên phần trong form là memory0, memory1, memory2
 export const FRAMES = ['polaroid', 'tem', 'phim', 'bang', 'go', 'tim'];
 const MAX_MEMORIES = 3, MAX_MEMORY = 300 * 1024, MAX_CAPTION = 60;
-const USED = '(SELECT coalesce(sum(size), 0) FROM letter_images) + (SELECT coalesce(sum(size), 0) FROM letter_memories) + (SELECT coalesce(sum(size), 0) FROM letter_music) + (SELECT coalesce(sum(size), 0) FROM letter_music_parts) + (SELECT coalesce(sum(size), 0) FROM letter_voices)';
+export const USED = '(SELECT coalesce(sum(size), 0) FROM letter_images) + (SELECT coalesce(sum(size), 0) FROM letter_memories) + (SELECT coalesce(sum(size), 0) FROM letter_music) + (SELECT coalesce(sum(size), 0) FROM letter_music_parts) + (SELECT coalesce(sum(size), 0) FROM letter_voices)';
 // Mỗi dòng trong D1 tối đa 2 MB, nên nhạc được chia phần
 const PART = 500 * 1024;
 const PER_DAY = 20, DAY = 24 * 60 * 60 * 1000;
@@ -39,7 +40,7 @@ export class HttpError extends Error {
 const newId = () =>
   btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-async function readBytes(request, max) {
+export async function readBytes(request, max) {
   // Có Content-Length thì Cloudflare bảo đảm phần thân dài đúng chừng đó: đọc một mạch, đỡ phải chép lại
   const said = request.headers.get('Content-Length');
   if (/^\d+$/.test(said ?? '')) {
@@ -237,18 +238,20 @@ export async function revoke(env, id, user) {
   return row;
 }
 
+// Các câu xóa hẳn những thư thỏa điều kiện where, trong đó ?1 là lúc xóa còn args bắt đầu từ ?2. Câu đầu trả về một dòng cho mỗi thư bị xóa.
+export const wipe = (env, where, now, args) => [
+  env.DB.prepare(
+    `UPDATE letters SET status = 'revoked', deleted_at = ?1, sender_name = '', recipient_name = '', body = '', envelope_color = '', style = NULL, opened_at = NULL
+     WHERE ${where} AND deleted_at IS NULL RETURNING 1 AS done`
+  ).bind(now, ...args),
+  ...['letter_images', 'letter_memories', 'letter_music', 'letter_music_parts', 'letter_voices'].map(table => env.DB.prepare(
+    `DELETE FROM ${table} WHERE letter_id IN (SELECT id FROM letters WHERE ${where} AND deleted_at = ?1)`
+  ).bind(now, ...args)),
+];
 // Xóa hẳn: ảnh, nhạc và mọi chữ của thư mất ngay trong một giao dịch, nên chỗ chứa được trả lại.
 // Giữ một dòng trống để giới hạn số thư mỗi ngày vẫn tính thư này.
 export async function remove(env, id, user) {
-  const [{ results: [row] }] = await env.DB.batch([
-    env.DB.prepare(
-      `UPDATE letters SET status = 'revoked', deleted_at = ?3, sender_name = '', recipient_name = '', body = '', envelope_color = '', style = NULL, opened_at = NULL
-       WHERE id = ?1 AND user_id = ?2 AND deleted_at IS NULL RETURNING id`
-    ).bind(id, user.id, Date.now()),
-    ...['letter_images', 'letter_memories', 'letter_music', 'letter_music_parts', 'letter_voices'].map(table => env.DB.prepare(
-      `DELETE FROM ${table} WHERE letter_id = ?1 AND EXISTS (SELECT 1 FROM letters WHERE id = ?1 AND user_id = ?2 AND deleted_at IS NOT NULL)`
-    ).bind(id, user.id)),
-  ]);
+  const [{ results: [row] }] = await env.DB.batch(wipe(env, 'id = ?2 AND user_id = ?3', Date.now(), [id, user.id]));
   if (!row) throw new HttpError(404, 'not_found');
   return { deleted: true };
 }

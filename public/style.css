@@ -1,4 +1,4 @@
-:root{--v:2.13;--wall:#f2b430;--ink:#14303d;--paper:#fffdf6;--red:#c4281c;--on:var(--ink)}
+:root{--v:2.14;--wall:#f2b430;--ink:#14303d;--paper:#fffdf6;--red:#c4281c;--on:var(--ink)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%}

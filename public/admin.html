@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Dọn thư</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+<main>
+  <div class="head"><h1>Dọn thư</h1><button id="leave" class="line" hidden>Đăng xuất</button></div>
+  <p id="msg" role="status">Đang tải…</p>
+  <button id="enter" hidden>Đăng nhập bằng Google</button>
+  <div id="board" hidden>
+    <p id="use"></p>
+    <progress id="bar-use" max="100" aria-labelledby="use"></progress>
+    <p id="log"></p>
+    <div id="filters" role="group" aria-label="Lọc thư">
+      <button data-f="all">Mới nhất</button><button data-f="revoked">Đã thu hồi</button><button data-f="unopened">Lâu chưa mở</button><button data-f="large">Nặng nhất</button>
+    </div>
+    <label id="age" for="days" hidden>Gửi đã hơn
+      <select id="days"><option value="30">30 ngày</option><option value="90" selected>90 ngày</option><option value="180">180 ngày</option><option value="365">1 năm</option></select>
+    </label>
+    <label id="all-row" class="pick" for="all"><input type="checkbox" id="all"><span>Chọn cả trang này</span></label>
+    <ul id="list"></ul>
+    <p id="none" hidden>Không có thư nào ở mục này.</p>
+    <div id="pages"><button id="back" class="line">Trang trước</button><button id="more" class="line">Trang sau</button></div>
+    <div id="act">
+      <button id="wipe" disabled>Xóa hẳn</button>
+      <div id="ask" role="group" aria-labelledby="ask-text" hidden><p id="ask-text"></p><button id="yes">Xóa hẳn</button><button id="no" class="line">Giữ lại</button></div>
+    </div>
+  </div>
+</main>
+<script type="module" src="/admin.js"></script>
+</body>
+</html>

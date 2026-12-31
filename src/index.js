@@ -1,5 +1,6 @@
 import { createVerifier, BadToken } from './token.js';
 import * as letters from './letters.js';
+import * as admin from './admin.js';
 
 const { HttpError } = letters;
 const json = (body, status = 200) =>
@@ -25,6 +26,14 @@ export function createApp(verify = createVerifier()) {
        RETURNING id, name, email, photo_url AS photo`
     ).bind(crypto.randomUUID(), c.sub, text(c.email), text(c.name), text(c.picture), Date.now()).first();
   };
+
+  // Màn quản trị chỉ dành cho một tài khoản, ghi trong secret ADMIN_UID. Ai khác, hay khi chưa đặt secret, thì như gõ nhầm địa chỉ.
+  const boss = run => async (env, request) => {
+    const uid = await claims(env, request).then(c => c.sub, () => null);
+    if (!env.ADMIN_UID || !uid || uid !== env.ADMIN_UID) return json({ error: 'not_found' }, 404);
+    return json(await run(env, request));
+  };
+  const ADMIN = /^\/api\/admin\//;
 
   const health = async env => {
     try {
@@ -68,6 +77,8 @@ export function createApp(verify = createVerifier()) {
     [`/api/letters/${ID}/(?:images/(photo|ink|paper|memory[0-2])|(music(?:/[0-9])?|voice/[0-2]))`, {
       GET: async (env, rq, id, kind, music) => letters.image(env, id, kind ?? music, await claims(env, rq).then(c => c.sub, () => null)),
     }],
+    ['/api/admin/letters', { GET: boss(admin.list) }],
+    ['/api/admin/delete', { POST: boss(admin.remove) }],
     ['/t/[^/]*', { GET: page, HEAD: page }],
   ].map(([path, methods]) => [new RegExp(`^${path}$`), methods]);
 
@@ -77,7 +88,7 @@ export function createApp(verify = createVerifier()) {
       for (const [re, methods] of routes) {
         const m = re.exec(pathname);
         if (!m) continue;
-        if (!Object.hasOwn(methods, request.method)) return json({ error: 'method_not_allowed' }, 405);
+        if (!Object.hasOwn(methods, request.method)) return ADMIN.test(pathname) ? json({ error: 'not_found' }, 404) : json({ error: 'method_not_allowed' }, 405);
         try {
           return await methods[request.method](env, request, ...m.slice(1));
         } catch (e) {
