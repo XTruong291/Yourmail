@@ -44,6 +44,7 @@ export function createApp(verify = createVerifier()) {
     out.headers.set('Referrer-Policy', 'no-referrer');
     out.headers.set('X-Content-Type-Options', 'nosniff');
     out.headers.set('X-Frame-Options', 'DENY');
+    out.headers.set('Permissions-Policy', 'microphone=(), camera=(), geolocation=()');
     return out;
   };
 
@@ -64,7 +65,7 @@ export function createApp(verify = createVerifier()) {
         return json(await letters.open(env, id, uid));
       },
     }],
-    [`/api/letters/${ID}/(?:images/(photo|ink|paper|memory[0-2])|(music(?:/[0-9])?))`, {
+    [`/api/letters/${ID}/(?:images/(photo|ink|paper|memory[0-2])|(music(?:/[0-9])?|voice/[0-2]))`, {
       GET: async (env, rq, id, kind, music) => letters.image(env, id, kind ?? music, await claims(env, rq).then(c => c.sub, () => null)),
     }],
     ['/t/[^/]*', { GET: page, HEAD: page }],

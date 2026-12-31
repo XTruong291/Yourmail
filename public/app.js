@@ -1,4 +1,4 @@
-(window.built ??= []).push('2.12.1');
+(window.built ??= []).push('2.13');
 {
 const $ = id => document.getElementById(id);
 const KEY = 'phong-bi-3d';
@@ -27,6 +27,7 @@ const save = () => {
 
 $('read').onclick = () => { fillSheet(state); $('sheet').showModal(); };
 $('s-close').onclick = () => $('sheet').close();
+$('sheet').addEventListener('close', () => Music.quiet());
 
 dressPage(state);
 let scene3d = null;
@@ -118,6 +119,8 @@ if (lost.photo) say('photo-msg', LOST);
 if (lost.back) say('own-msg', LOST);
 
 // ---------- Ảnh kỷ niệm ----------
+let Clip = null, Song = null;
+const needSong = async () => { [Clip, Song] = await Promise.all([import('/clip.js'), import('/song.js')]); };
 // Mỗi tấm: {id, src, look, frame, caption, img}; img là phần đã cắt theo khung
 let held = 0;
 const ratio = frame => { const [, , w, h] = Paper.FRAMES[frame].photo; return w / h; };
@@ -131,18 +134,101 @@ function shelf(focus) {
   const all = state.memories, m = all[held];
   $('mem-list').replaceChildren(...all.map((x, i) => {
     const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', i === held);
-    b.append(Paper.print(x, state, .16), `Ảnh ${i + 1}`); b.onclick = () => { held = i; shelf(i); scene3d?.display(i); };
+    b.append(Paper.print(x, state, .16), `Ảnh ${i + 1}`); b.onclick = () => { stopRec(); Music.quiet(); held = i; shelf(i); scene3d?.display(i); };
     return b;
   }));
   $('mem-add').hidden = all.length >= 3; $('mem-tools').hidden = !m; $('mem-note').hidden = !!m;
   if (m) {
     if ($('f-cap').value !== m.caption) $('f-cap').value = m.caption;
     $('cap-count').textContent = `${m.caption.length}/60`;
+    drawTalk();
     for (const [k, b] of frameButtons) b.setAttribute('aria-pressed', k === m.frame);
     $('mem-up').disabled = held === 0; $('mem-down').disabled = held === all.length - 1;
   }
+  if (m) say('talk-msg', m.said ?? '');
   if (focus !== undefined) $('mem-list').children[focus]?.focus();
 }
+
+// ---------- Voice dưới ảnh ----------
+// m.voice: {seconds, bars, load, data}; m.kept: voice cất tạm khi đang chọn "Chữ". m.sound: tiếng đã giải mã, giữ lại để chọn đoạn khác. m.pending: việc đang làm dở, gửi thư phải chờ.
+let rec = null;
+const canRecord = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+function drawTalk() {
+  const m = state.memories[held]; if (!m) return;
+  const mode = !!m.talk, v = m.voice, on = v && Music.talking?.voice === v, long = m.sound && m.sound.length > (Song.VOICE + 1) * Song.RATE;
+  $('under-text').setAttribute('aria-pressed', !mode); $('under-voice').setAttribute('aria-pressed', mode);
+  $('talk-tools').hidden = !mode; $('cap-row').hidden = mode;
+  $('rec').classList.toggle('on', !!rec); $('rec').textContent = rec ? (rec.live ? `Dừng ${Paper.time(rec.sec)}` : 'Đang xin phép…') : v ? 'Thu lại' : 'Thu âm'; $('rec').disabled = !!rec && !rec.live;
+  $('talk-pick').hidden = !!rec; $('talk-hear').hidden = $('talk-drop').hidden = !v || !!rec; $('talk-hear').textContent = on ? 'Dừng nghe' : 'Nghe lại';
+  $('talk-row').hidden = !long || !!rec;
+  if (long) { const all = m.sound.length / Song.RATE; $('talk-start').max = Math.floor(all - Song.VOICE); $('talk-start').value = m.from ?? 0; $('talk-range').textContent = `Đoạn từ ${clock(m.from ?? 0)} đến ${clock((m.from ?? 0) + Song.VOICE)}`; $('talk-start').setAttribute('aria-valuetext', $('talk-range').textContent); }
+}
+const tellTalk = (m, text) => { m.said = text; if (state.memories[held] === m) say('talk-msg', text); };
+const refreshTalk = m => { drawTalk(); if (state.memories.includes(m)) { save(); scene3d?.repaint(); } };
+// Cắt lấy tối đa 60 giây rồi nén; làm lại thì bỏ kết quả của lần trước
+async function makeVoice(m) {
+  const me = m.job = {}, from = m.from ?? 0, [pcm] = Song.shape([m.sound], from, Song.VOICE);
+  tellTalk(m, 'Đang xử lý voice…');
+  const bars = Array.from({ length: 32 }, (_, i) => { let top = 0; for (let k = Math.floor(i * pcm.length / 32); k < (i + 1) * pcm.length / 32; k++) top = Math.max(top, Math.abs(pcm[k] ?? 0)); return top; }), high = Math.max(...bars, 1e-6);
+  const job = Song.encode([pcm], Song.TALK); let r = job.next();
+  while (!r.done) { await new Promise(f => setTimeout(f)); if (m.job !== me) return; r = job.next(); }
+  if (r.value.length > Song.MAX_VOICE) throw new Error('Chưa nén được voice này. Hãy thử đoạn khác.');
+  const data = r.value; Music.quiet();
+  m[m.talk ? 'voice' : 'kept'] = { seconds: Math.max(1, Math.round(pcm.length / Song.RATE)), bars: bars.map(v => Math.min(9, Math.round(v / high * 9))).join(''), data, load: async () => data };
+  tellTalk(m, m.sound.length > (Song.VOICE + 1) * Song.RATE ? 'Voice dài tối đa 60 giây. Kéo để chọn đoạn khác.' : 'Đã xong.'); refreshTalk(m);
+}
+const work = (m, f) => { const p = m.pending = (async () => { try { await f(); } catch (e) { tellTalk(m, e.message); refreshTalk(m); } })(); return p; };
+async function takeSound(m, file) {
+  const { b } = await decodeAudio(file, 1, 'Đoạn voice này ngắn quá. Hãy thử đoạn dài hơn 1 giây.');
+  const pcm = new Float32Array(b.length); for (let k = 0; k < b.numberOfChannels; k++) { const d = b.getChannelData(k); for (let i = 0; i < d.length; i++) pcm[i] += d[i] / b.numberOfChannels; }
+  if (!pcm.some(v => Math.abs(v) > .002)) throw new Error('Không nghe thấy tiếng nào. Hãy kiểm tra micro rồi thử lại.');
+  m.sound = pcm; m.from = 0; await makeVoice(m);
+}
+// Micro tắt ngay khi dừng thu, khi rời mục này, đóng bảng hoặc trang bị ẩn. Phần đã thu vẫn được giữ.
+const stopRec = () => { const r = rec; if (!r) return; if (r.live) r.stop(); else r.cancel = true; };
+$('rec').onclick = () => {
+  if (rec) return stopRec();
+  const m = state.memories[held]; listen(false); Music.quiet();
+  if (!canRecord) return tellTalk(m, 'Trình duyệt này không thu âm được. Hãy tải voice lên, hoặc mở trang bằng Safari hay Chrome.');
+  const r = rec = { live: false, sec: 0, cancel: false }; tellTalk(m, 'Trình duyệt sẽ hỏi quyền dùng micro. Micro chỉ bật trong lúc thu.'); drawTalk();
+  work(m, async () => {
+    let stream;
+    const over = () => { stream?.getTracks().forEach(t => t.stop()); clearInterval(r.timer); if (rec === r) rec = null; drawTalk(); };
+    try {
+      [stream] = await Promise.all([navigator.mediaDevices.getUserMedia({ audio: true }), needSong()]);
+      if (r.cancel || document.hidden) { over(); tellTalk(m, ''); return; }
+      const mr = new MediaRecorder(stream), got = []; mr.ondataavailable = e => { if (e.data.size) got.push(e.data); };
+      const done = new Promise((ok, no) => { mr.onstop = ok; mr.onerror = () => no(new Error('Thu âm bị ngắt. Hãy thử lại.')); });
+      r.stop = () => { if (mr.state !== 'inactive') mr.stop(); stream.getTracks().forEach(t => t.stop()); };
+      mr.start(); r.live = true; const from = performance.now(); tellTalk(m, 'Đang thu, tối đa 60 giây.'); drawTalk();
+      r.timer = setInterval(() => { r.sec = (performance.now() - from) / 1000; if (r.sec >= Song.VOICE) r.stop(); drawTalk(); }, 250);
+      await done; over(); tellTalk(m, 'Đang xử lý voice…');
+      await takeSound(m, new Blob(got, { type: mr.mimeType }));
+    } catch (e) {
+      over();
+      throw e.name === 'NotAllowedError' || e.name === 'SecurityError' ? new Error('Trang chưa được phép dùng micro. Hãy cho phép micro trong cài đặt của trình duyệt, hoặc tải voice lên.')
+        : e.name === 'NotFoundError' || e.name === 'NotReadableError' ? new Error('Không dùng được micro trên máy này. Hãy tải voice lên.') : e;
+    }
+  });
+};
+$('talk-file').onchange = () => {
+  const file = $('talk-file').files[0], m = state.memories[held]; $('talk-file').value = ''; if (!file || !m) return;
+  Music.quiet(); tellTalk(m, 'Đang đọc voice…'); work(m, async () => { await needSong(); await takeSound(m, file); });
+};
+let talkLater = 0;
+$('talk-start').oninput = () => {
+  const m = state.memories[held]; m.from = +$('talk-start').value; m.job = null; drawTalk(); clearTimeout(talkLater);
+  work(m, () => new Promise((ok, no) => { talkLater = setTimeout(() => makeVoice(m).then(ok, no), 300); }));
+};
+$('talk-hear').onclick = () => { const v = state.memories[held].voice; Music.talking?.voice === v ? Music.quiet() : (listen(false), Music.speak(v, drawTalk)); };
+$('talk-drop').onclick = () => { const m = state.memories[held]; Music.quiet(); m.job = null; m.voice = m.sound = null; tellTalk(m, ''); refreshTalk(m); $('rec').focus(); };
+// Đổi sang chữ thì voice được cất tạm, đổi lại là có ngay
+const under = talk => { const m = state.memories[held]; if (!!m.talk === talk) return; stopRec(); Music.quiet(); m.talk = talk; [m.voice, m.kept] = [m.kept, m.voice]; refreshTalk(m); say('talk-msg', m.said ?? ''); scene3d?.display(held); };
+$('under-text').onclick = () => under(false); $('under-voice').onclick = () => under(true);
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopRec(); }); addEventListener('pagehide', stopRec);
+// Gửi thư thì chờ mọi voice làm xong
+window.voicesReady = async () => { stopRec(); await Promise.all(state.memories.map(m => m.pending)); };
+
 const memories = focus => { shelf(focus); save(); scene3d?.repaint(); scene3d?.display(state.memories.length ? held : -1); };
 $('mem-file').onchange = async () => {
   const file = $('mem-file').files[0]; $('mem-file').value = '';
@@ -156,9 +242,9 @@ $('mem-file').onchange = async () => {
   } catch (e) { say('mem-msg', e.message); }
 };
 $('mem-crop').onclick = async () => { const m = state.memories[held], got = await Photo.trim(m.src, ratio(m.frame), m.look); if (got) { Object.assign(m, got); recut(m); memories(); } };
-const swapWith = d => { const a = state.memories; [a[held], a[held + d]] = [a[held + d], a[held]]; held += d; memories(); };
+const swapWith = d => { stopRec(); const a = state.memories; [a[held], a[held + d]] = [a[held + d], a[held]]; held += d; memories(); };
 $('mem-up').onclick = () => swapWith(-1); $('mem-down').onclick = () => swapWith(1);
-$('mem-drop').onclick = () => { state.memories.splice(held, 1); held = Math.max(0, held - 1); memories(); (state.memories.length ? $('mem-list').children[held] : $('mem-file')).focus(); };
+$('mem-drop').onclick = () => { stopRec(); Music.quiet(); state.memories.splice(held, 1); held = Math.max(0, held - 1); memories(); (state.memories.length ? $('mem-list').children[held] : $('mem-file')).focus(); };
 $('f-cap').addEventListener('focus', () => scene3d?.display(held));
 $('f-cap').addEventListener('input', () => { const m = state.memories[held]; m.caption = $('f-cap').value.slice(0, 60); $('cap-count').textContent = `${m.caption.length}/60`; save(); scene3d?.repaint(); });
 $('f-cap').addEventListener('change', () => shelf());
@@ -195,7 +281,7 @@ $('music-hush').onclick = () => listen(!hearing);
 // ---------- Nhạc của bạn ----------
 // clip: {total, peaks, parts, mp3, whole, start, sec, data, ready}. data là tệp sẽ gửi đi, cũng chính là tiếng nghe thử.
 const mine = $('musics').lastChild, clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-let Clip = null, Song = null, later = 0, worker = null, turn = 0;
+let later = 0, worker = null, turn = 0;
 const span = c => c.whole ? c.total : Math.min(c.sec, c.total);
 function drawClip() {
   const c = state.clip; mine.hidden = $('clip-tools').hidden = $('clip-drop').hidden = !c; $('clip-pick').textContent = c ? 'Đổi bài khác' : 'Tải nhạc lên';
@@ -245,15 +331,19 @@ const lengthOf = file => new Promise(done => {
   const a = new Audio(), u = URL.createObjectURL(file), end = v => { URL.revokeObjectURL(u); done(v); };
   a.preload = 'metadata'; a.onloadedmetadata = () => end(a.duration); a.onerror = () => end(NaN); setTimeout(() => end(NaN), 6000); a.src = u;
 });
-async function readMusic(file) {
+async function decodeAudio(file, least, short) {
   if (file.size > 30 * 1024 * 1024) throw new Error('Tệp này nặng quá 30 MB. Hãy chọn tệp nhẹ hơn.');
-  [Clip, Song] = await Promise.all([import('/clip.js'), import('/song.js')]);
+  await needSong();
   const bytes = new Uint8Array(await file.arrayBuffer()), all = Clip.frames(bytes), long = all ? all.length * all[0].sec : await lengthOf(file);
-  if (long > 600 || (!(long > 0) && file.size > 10 * 1024 * 1024)) throw new Error('Bài này dài quá 10 phút. Hãy chọn bài ngắn hơn.');
+  if ((long > 600 && long < Infinity) || (!(long < Infinity) && file.size > 10 * 1024 * 1024)) throw new Error('Tệp này dài quá 10 phút. Hãy chọn tệp ngắn hơn.');
   const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   let b;
-  try { b = await new Off(1, 1, Clip.RATE).decodeAudioData(bytes.slice().buffer); } catch { throw new Error('Không đọc được tệp này. Hãy chọn tệp nhạc MP3, M4A hoặc WAV.'); }
-  if (b.duration < 3) throw new Error('Đoạn nhạc này ngắn quá. Hãy chọn bài dài hơn 3 giây.');
+  try { b = await new Off(1, 1, Clip.RATE).decodeAudioData(bytes.slice().buffer); } catch { throw new Error('Không đọc được tệp này. Hãy chọn tệp MP3, M4A hoặc WAV.'); }
+  if (b.duration < least) throw new Error(short);
+  return { b, bytes, all, long };
+}
+async function readMusic(file) {
+  const { b, bytes, all, long } = await decodeAudio(file, 3, 'Đoạn nhạc này ngắn quá. Hãy chọn bài dài hơn 3 giây.');
   const rest = () => new Promise(r => setTimeout(r)), n = Math.min(2, b.numberOfChannels), parts = [], many = 160, peaks = new Array(many).fill(0);
   for (let c = 0; c < n; c++) { const d = b.getChannelData(c); parts.push(d); for (let i = 0; i < d.length; i++) { const k = Math.floor(i / d.length * many), v = Math.abs(d[i]); if (v > peaks[k]) peaks[k] = v; } await rest(); }
   const top = Math.max(...peaks); if (top < .001) throw new Error('Tệp này không có tiếng. Hãy chọn bài khác.');
@@ -301,6 +391,8 @@ const pickTab = t => {
     $(x.getAttribute('aria-controls')).hidden = x !== t;
   }
   if (t.id !== 't-wow') listen(false);
+  if (t.id !== 't-mem') stopRec();
+  Music.quiet();
   if (t.id === 't-mem') { shelf(); if (state.memories.length) scene3d?.display(held); }
   $('fields').scrollTop = 0; t.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   // Hàng nào cuộn ngang thì đưa lựa chọn đang dùng ra giữa
@@ -319,7 +411,7 @@ const panel = open => {
   $('panel').hidden = !open; $('edit').hidden = open; $('dock').hidden = open;
   $('edit').setAttribute('aria-expanded', open);
   scene3d?.unzoom(); scene3d?.layout();
-  listen(false);
+  listen(false); stopRec(); Music.quiet();
   if (!open) { scene3d?.go(0); $('edit').focus(); }
 };
 $('edit').onclick = () => { panel(true); $('edit').textContent = 'Viết thư'; };

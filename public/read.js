@@ -1,4 +1,4 @@
-(window.built ??= []).push('2.12.1');
+(window.built ??= []).push('2.13');
 // Trang người nhận mở thư. Nội dung chỉ được tải khi người đọc bóc thư.
 {
 const $ = id => document.getElementById(id);
@@ -17,7 +17,7 @@ const owner = signedIn
 const giveUp = ms => new Promise(r => setTimeout(r, ms));
 
 const gone = () => {
-  document.title = 'Lá thư này không còn nữa'; Music.stop();
+  document.title = 'Lá thư này không còn nữa'; Music.stop(); Music.quiet();
   for (const id of ['scene', 'top', 'dock']) $(id).hidden = true;
   if ($('sheet').open) $('sheet').close();
   $('gone').hidden = false;
@@ -64,7 +64,10 @@ async function load() {
     state.memories = await Promise.all((letter.memories ?? []).map(async (m, i) => {
       const p = await fetch(`${url}/images/memory${i}`, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
       if (!p.ok) throw new Error('HTTP ' + p.status);
-      return { ...m, id: i, img: await picture(await p.blob()) };
+      let bytes = null; // chỉ tải voice khi người đọc xem tới tấm ảnh đó
+      const load = () => bytes ??= fetch(`${url}/voice/${i}`, { headers: token ? { Authorization: 'Bearer ' + token } : {} })
+        .then(async r => { if (!r.ok) throw new Error('HTTP ' + r.status); return new Uint8Array(await r.arrayBuffer()); }).catch(e => { bytes = null; throw e; });
+      return { ...m, ...(m.voice && { voice: { ...m.voice, load } }), id: i, img: await picture(await p.blob()) };
     }));
     // Nhạc riêng tải sau, không bắt người đọc phải chờ; hỏng thì thư vẫn đọc được
     if (letter.music) gotClip(tracks(letter.music, token));
@@ -83,6 +86,7 @@ $('read').onclick = async () => {
   if (!$('sheet').open) $('sheet').showModal();
 };
 $('s-close').onclick = () => $('sheet').close();
+$('sheet').addEventListener('close', () => Music.quiet());
 
 // ---------- Nhạc nền ----------
 // Chỉ phát từ lần chạm đầu tiên vào phong bì. Người nhận tắt thì lần sau vẫn tắt.

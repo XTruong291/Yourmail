@@ -6,9 +6,9 @@ const NOTE = 'Ai có link đều đọc được lá thư này.';
 const ERRORS = {
   400: 'Lá thư chưa có nội dung hoặc quá dài.',
   401: 'Phiên đăng nhập đã hết. Hãy đăng nhập lại.',
-  413: 'Ảnh hoặc nhạc quá nặng. Hãy thử tệp khác.',
-  415: 'Ảnh hoặc nhạc không đúng loại. Ảnh nên là JPEG, PNG hoặc WebP; nhạc nên là MP3.',
-  507: 'Yourmail tạm hết chỗ chứa. Thư không kèm ảnh và nhạc riêng vẫn gửi được.',
+  413: 'Ảnh, nhạc hoặc voice quá nặng. Hãy thử tệp khác.',
+  415: 'Ảnh, nhạc hoặc voice không đúng loại. Hãy chọn lại tệp.',
+  507: 'Yourmail tạm hết chỗ chứa. Thư không kèm ảnh, voice và nhạc riêng vẫn gửi được.',
   429: 'Bạn đã gửi 20 lá thư trong 24 giờ qua. Hãy thử lại sau.',
 };
 const FAIL = 'Chưa kết nối được. Hãy kiểm tra mạng rồi thử lại.';
@@ -19,8 +19,8 @@ async function api(path, body) {
   try {
     r = await fetch('/api/letters' + path, {
       method: body === undefined ? 'GET' : 'POST',
-      headers: { Authorization: 'Bearer ' + await token(), ...(body && !(body instanceof FormData) && { 'Content-Type': 'application/json' }) },
-      body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
+      headers: { Authorization: 'Bearer ' + await token(), ...(body && { 'Content-Type': body instanceof Blob ? 'application/octet-stream' : 'application/json' }) },
+      body: body instanceof Blob ? body : body ? JSON.stringify(body) : undefined,
     });
   } catch { throw new Error(FAIL); }
   if (!r.ok) throw new Error(ERRORS[r.status] ?? 'Máy chủ đang bận. Hãy thử lại sau.');
@@ -57,20 +57,23 @@ get.onclick = async () => {
       const problem = await login;
       if (problem !== '') { idle(); if (problem) msg.textContent = problem; return; }
     }
-    msg.textContent = 'Đang tạo link…';
+    msg.textContent = 'Đang tạo link…'; await window.voicesReady();
     const { to, from, body, color, ...rest } = window.draft;
     const style = Object.fromEntries(Object.keys(Paper.STYLE).map(k => [k, rest[k]]));
-    const letter = { to, from, body: byPhoto ? '' : body, color, style, memories: rest.memories.map(m => ({ frame: m.frame, caption: m.caption })) };
+    const letter = { to, from, body: byPhoto ? '' : body, color, style, memories: rest.memories.map(m => ({ frame: m.frame, caption: m.talk && m.voice ? '' : m.caption, ...(m.talk && m.voice && { voice: m.voice.bars }) })) };
     const images = [...(byPhoto ? [[rest.photo.kind, rest.photo.img]] : []), ...(rest.own && rest.back ? [['paper', rest.back.img]] : [])];
     let data = letter;
     if (images.length || rest.memories.length || rest.music === 'rieng') {
-      data = new FormData(); data.append('letter', JSON.stringify(letter));
-      for (const [kind, img] of images) data.append(kind, await Photo.pack(img), kind + '.jpg');
+      const parts = [], add = (kind, blob) => parts.push([kind, blob]);
+      for (const [kind, img] of images) add(kind, await Photo.pack(img));
       if (rest.music === 'rieng') {
         if (!rest.clip.data) msg.textContent = 'Đang nén nhạc…';
-        data.append('music', new Blob([await rest.clip.ready]), 'nhac'); msg.textContent = 'Đang tạo link…';
+        add('music', new Blob([await rest.clip.ready])); msg.textContent = 'Đang tạo link…';
       }
-      for (const [i, m] of rest.memories.entries()) data.append('memory' + i, await Photo.pack(m.img, 250 * 1024), `memory${i}.jpg`);
+      for (const [i, m] of rest.memories.entries()) { add('memory' + i, await Photo.pack(m.img, 250 * 1024)); if (m.talk && m.voice) add('voice' + i, new Blob([m.voice.data])); }
+      // cách đóng gói ghi ở src/letters.js
+      const head = new TextEncoder().encode(JSON.stringify({ letter, parts: parts.map(([kind, b]) => [kind, b.size]) })), size = new Uint8Array(4); new DataView(size.buffer).setUint32(0, head.length, true);
+      data = new Blob([size, head, ...parts.map(p => p[1])]);
     }
     const { link } = await api('', data);
     $('link').value = link;

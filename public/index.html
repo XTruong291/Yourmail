@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi" data-v="2.12.1">
+<html lang="vi" data-v="2.13">
 <head>
 <meta charset="utf-8">
 <title>Yourmail</title>
@@ -37,6 +37,7 @@
   <div class="row">
     <button id="next" disabled>Lật phong bì</button>
     <button id="album" class="quiet unseen" hidden>Xem ảnh</button>
+    <button id="talk" class="quiet" hidden>Nghe voice</button>
     <button id="read" class="quiet" hidden>Đọc dạng chữ</button>
   </div>
   </div>
@@ -163,7 +164,21 @@
     </div>
     <p id="mem-msg" class="note" role="status"></p>
     <div id="mem-tools" hidden>
-      <label for="f-cap">Lời ghi dưới ảnh<input id="f-cap" maxlength="60" autocomplete="off" placeholder="Không bắt buộc" aria-describedby="cap-count"><span id="cap-count" class="count"></span></label>
+      <fieldset>
+        <legend>Dưới ảnh</legend>
+        <div id="under" class="choices"><button type="button" id="under-text">Chữ</button><button type="button" id="under-voice">Voice</button></div>
+      </fieldset>
+      <div id="talk-tools" hidden>
+        <div class="files">
+          <button type="button" id="rec">Thu âm</button>
+          <label class="file" id="talk-pick"><span>Tải voice lên</span><input id="talk-file" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg"></label>
+          <button type="button" id="talk-hear" class="line" hidden>Nghe lại</button>
+          <button type="button" id="talk-drop" class="line" hidden>Bỏ voice</button>
+        </div>
+        <label for="talk-start" id="talk-row" hidden><span id="talk-range"></span><input id="talk-start" type="range" min="0" step="1"></label>
+        <p id="talk-msg" class="note" role="status"></p>
+      </div>
+      <label for="f-cap" id="cap-row">Lời ghi dưới ảnh<input id="f-cap" maxlength="60" autocomplete="off" placeholder="Không bắt buộc" aria-describedby="cap-count"><span id="cap-count" class="count"></span></label>
       <fieldset>
         <legend>Khung ảnh</legend>
         <div id="mem-frames" class="choices tall"></div>

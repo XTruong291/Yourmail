@@ -2,15 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sign, setup } from './helpers.js';
 import { encode, RATE } from '../public/clip.js';
+import { press } from './voice.js';
 
 const A = await sign(), B = await sign({ sub: 'uid-2', email: 'b@example.com' });
-const TABLES = ['letter_images', 'letter_memories', 'letter_music', 'letter_music_parts'];
+const TABLES = ['letter_images', 'letter_memories', 'letter_music', 'letter_music_parts', 'letter_voices'];
 const jpeg = n => { const b = new Uint8Array(n); b.set([0xff, 0xd8, 0xff]); return b; };
 // Thư đủ mọi thứ: ảnh giấy riêng, hai ảnh kỷ niệm, nhạc
 const full = (s, token = A) => {
   const f = new FormData();
-  f.append('letter', JSON.stringify({ to: 'Linh', from: 'An', body: 'Bí mật', color: 'cham', style: { music: 'rieng' }, memories: [0, 1].map(() => ({ frame: 'tim', caption: 'Biển' })) }));
-  f.append('paper', new Blob([jpeg(5000)])); for (const i of [0, 1]) f.append('memory' + i, new Blob([jpeg(3000)])); f.append('music', new Blob([encode(new Float32Array(RATE))]));
+  f.append('letter', JSON.stringify({ to: 'Linh', from: 'An', body: 'Bí mật', color: 'cham', style: { music: 'rieng' }, memories: [0, 1].map(i => ({ frame: 'tim', caption: 'Biển', ...(i === 1 && { voice: '5'.repeat(32) }) })) }));
+  f.append('paper', new Blob([jpeg(5000)])); for (const i of [0, 1]) f.append('memory' + i, new Blob([jpeg(3000)])); f.append('music', new Blob([encode(new Float32Array(RATE))])); f.append('voice1', new Blob([press(1)]));
   return s.call('POST', '/api/letters', { token, body: f });
 };
 const remove = (s, id, token) => s.call('POST', `/api/letters/${id}/delete`, { token });
@@ -32,7 +33,7 @@ test('xóa hẳn: chỉ chủ thư, xóa rồi thì không còn gì ngoài dòng
   assert.deepEqual(left, { id, sender_name: '', recipient_name: '', body: '', envelope_color: '', status: 'revoked', opened_at: null, style: null });
   assert.deepEqual((await listOf(s)).map(l => l.id), [keep.id]);
   // link và mọi địa chỉ ảnh, nhạc trả lời giống hệt thư không tồn tại
-  for (const token of [undefined, A]) for (const [m, p] of [['GET', ''], ['POST', '/open'], ['GET', '/images/paper'], ['GET', '/images/memory0'], ['GET', '/music'], ['GET', '/music/0']]) {
+  for (const token of [undefined, A]) for (const [m, p] of [['GET', ''], ['POST', '/open'], ['GET', '/images/paper'], ['GET', '/images/memory0'], ['GET', '/music'], ['GET', '/music/0'], ['GET', '/voice/1']]) {
     const [a, b] = await Promise.all([id, 'A'.repeat(22)].map(x => s.call(m, `/api/letters/${x}${p}`, { token })));
     assert.equal(a.status, 404, p); assert.equal(await a.text(), await b.text());
   }

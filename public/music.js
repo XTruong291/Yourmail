@@ -1,4 +1,4 @@
-(window.built ??= []).push('2.12.1');
+(window.built ??= []).push('2.13');
 // Nhạc nền. Không có tệp ghi âm nào: máy tự tạo tiếng đàn từ các nốt dưới đây, nguồn gốc ghi ở NHAC.md.
 const Music = (() => {
   const RATE = 24000, TAU = 2 * Math.PI;
@@ -99,7 +99,7 @@ const Music = (() => {
   }
 
   // ---------- Phát ----------
-  let ctx = null, gain = null, source = null, want = '', playing = '';
+  let ctx = null, bed = null, gain = null, source = null, want = '', playing = '';
   const made = new Map();
   // Nhạc của người viết: load trả về {parts, size}: các phần của tệp nhạc (có thể còn đang tải) và tổng độ dài
   let load = null;
@@ -151,18 +151,42 @@ const Music = (() => {
   }
   const prepare = async kind => kind === 'rieng' ? clip() : { rate: RATE, parts: [await render(kind)] };
   const hush = () => { if (!source) return; const s = source; source = null; playing = ''; gain.gain.cancelScheduledValues(0); gain.gain.setTargetAtTime(0, ctx.currentTime, .12); s.stop(ctx.currentTime + .6); };
-  const wake = () => { if (ctx && want && !document.hidden && ctx.state !== 'running') ctx.resume().catch(() => {}); };
+  const wake = () => { if (ctx && (want || talk) && !document.hidden && ctx.state !== 'running') ctx.resume().catch(() => {}); };
+  const setup = () => {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (ctx || !Ctx) return !!ctx;
+    ctx = new Ctx(); bed = ctx.createGain(); bed.connect(ctx.destination);
+    // rời trang hay khóa màn hình thì im
+    document.addEventListener('visibilitychange', () => { if (document.hidden) ctx.suspend().catch(() => {}); else wake(); });
+    addEventListener('pagehide', () => ctx.suspend().catch(() => {}));
+    return true;
+  };
+
+  // ---------- Voice dưới ảnh ----------
+  // Mỗi lúc chỉ một voice. Đang nói thì nhạc nền nhỏ lại. voice là {load, seconds, bars}, load trả về các byte.
+  let talk = null;
+  const calmDown = () => { if (!talk) return; const t = talk; talk = null; try { t.source?.stop(); } catch {} bed.gain.cancelScheduledValues(0); bed.gain.setTargetAtTime(1, ctx.currentTime, .35); t.change(); };
+  // Phải gọi ngay trong lúc người dùng chạm. change được gọi mỗi khi trạng thái đổi; trả về false nếu không tải được.
+  async function speak(voice, change = () => {}) {
+    calmDown(); if (!setup()) return false;
+    const me = talk = { voice, change, source: null, at: 0 }; wake(); change();
+    try {
+      if (!voice.sound) {
+        const bytes = await voice.load(), song = await import('/song.js'), meta = song.info(bytes); if (!meta) throw new Error('Voice hỏng');
+        const d = song.decoder(meta), b = ctx.createBuffer(1, meta.samples, song.RATE), out = b.getChannelData(0); let at = 0;
+        for (let i = 0; i < meta.blocks; i++) { const [p] = d.next(bytes); out.set(p, at); at += p.length; if (i % 4 === 3) await new Promise(r => setTimeout(r)); }
+        voice.sound = b;
+      }
+    } catch { if (talk === me) calmDown(); return false; }
+    if (talk !== me) return true;
+    const s = me.source = ctx.createBufferSource(); s.buffer = voice.sound; s.connect(ctx.destination); s.onended = () => { if (talk === me) calmDown(); };
+    bed.gain.cancelScheduledValues(0); bed.gain.setTargetAtTime(.15, ctx.currentTime, .15);
+    me.at = ctx.currentTime + .1; s.start(me.at); change(); return true;
+  }
   // Phải gọi ngay trong lúc người dùng chạm, nếu không trình duyệt sẽ chặn tiếng
   async function play(kind) {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!(TUNES[kind] || (kind === 'rieng' && load)) || !Ctx) return stop();
+    if (!(TUNES[kind] || (kind === 'rieng' && load)) || !setup()) return stop();
     want = kind;
-    if (!ctx) {
-      ctx = new Ctx();
-      // rời trang hay khóa màn hình thì im
-      document.addEventListener('visibilitychange', () => { if (document.hidden) ctx.suspend().catch(() => {}); else wake(); });
-      addEventListener('pagehide', () => ctx.suspend().catch(() => {}));
-    }
     wake();
     if (playing === kind) return;
     hush();
@@ -172,12 +196,14 @@ const Music = (() => {
     try { data = await job; } catch { if (made.get(kind) === job) made.delete(kind); return; }
     if (made.get(kind) !== job || want !== kind || playing === kind) return;
     hush();
-    gain = ctx.createGain(); gain.gain.setValueAtTime(0, ctx.currentTime); gain.gain.linearRampToValueAtTime(.5, ctx.currentTime + 2.5); gain.connect(ctx.destination); playing = kind;
+    gain = ctx.createGain(); gain.gain.setValueAtTime(0, ctx.currentTime); gain.gain.linearRampToValueAtTime(.5, ctx.currentTime + 2.5); gain.connect(bed); playing = kind;
     if (data.start) { source = data.start(gain); return; }
     const b = ctx.createBuffer(data.parts.length, data.parts[0].length, data.rate); data.parts.forEach((p, i) => b.getChannelData(i).set(p));
     source = ctx.createBufferSource(); source.buffer = b; source.loop = true;
     source.connect(gain); source.start();
   }
   const stop = () => { want = ''; hush(); };
-  return { play, stop, own, render, RATE, TUNES, get playing() { return playing; }, get state() { return ctx?.state; } };
+  return { play, stop, own, render, speak, quiet: calmDown,
+    // voice đang phát và phần đã nghe, từ 0 tới 1
+    get talking() { return talk && { voice: talk.voice, part: talk.source ? Math.max(0, Math.min(1, (ctx.currentTime - talk.at) / talk.source.buffer.duration)) : 0 }; }, RATE, TUNES, get playing() { return playing; }, get state() { return ctx?.state; } };
 })();

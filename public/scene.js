@@ -1,4 +1,4 @@
-(window.built ??= []).push('2.12.1');
+(window.built ??= []).push('2.13');
 {
 // ---------- Cảnh 3D ----------
 // Đổi màu nền và màu chữ của trang theo phông nền đang chọn
@@ -19,9 +19,14 @@ window.fillSheet = state => {
   if (state.memories?.length) {
     const all = document.createElement('div'); all.className = 'prints';
     for (const m of state.memories) {
-      const f = document.createElement('figure'), c = Paper.print({ ...m, caption: '' }, state, .6), t = document.createElement('figcaption');
+      const f = document.createElement('figure'), c = Paper.print({ ...m, caption: '', voice: null }, state, .6), t = document.createElement('figcaption');
       c.setAttribute('role', 'img'); c.setAttribute('aria-label', m.caption || 'Ảnh kỷ niệm');
       t.textContent = m.caption; t.setAttribute('aria-hidden', 'true'); f.append(c, t); all.append(f);
+      if (m.voice) {
+        const b = document.createElement('button'), name = () => { const on = Music.talking?.voice === m.voice; b.textContent = on ? 'Dừng voice' : `Nghe voice ${Paper.time(m.voice.seconds)}`; };
+        b.type = 'button'; b.className = 'line'; t.textContent = ''; name(); f.append(b);
+        b.onclick = async () => { if (Music.talking?.voice === m.voice) Music.quiet(); else if (!await Music.speak(m.voice, name)) b.textContent = 'Chưa tải được voice. Bấm để thử lại'; };
+      }
     }
     $('s-from').after(all);
   }
@@ -215,7 +220,10 @@ function startScene(state, unlock) {
   // Ảnh kỷ niệm: nằm hé sau lá thư; chạm vào thì tấm đó lại gần, các tấm khác nằm phía sau
   const prints = [], MW = 1, MH = 1.2, printGeo = new T.PlaneGeometry(MW, MH);
   let album = false, gaze = 0, sink = 0, over = -1, held = false, found = false;
-  const dropPrint = p => { root.remove(p.m); p.m.material.map?.dispose(); p.m.material.dispose(); };
+  // Nút voice là một tấm nhỏ gắn trên ảnh, để lúc phát chỉ phải vẽ lại tấm này
+  const talkGeo = new T.PlaneGeometry(.78, .15), noTalk = p => { if (p.v) { p.m.remove(p.v); p.v.material.map?.dispose(); p.v.material.dispose(); p.v = null; } };
+  const drawTalk = (i, part, on) => { const p = prints[i], v = state.memories[i]?.voice; if (p?.v && v) { swap(p.v.material, Paper.voice(v, state, part, on, .8)); dirty = true; } };
+  const dropPrint = p => { noTalk(p); root.remove(p.m); p.m.material.map?.dispose(); p.m.material.dispose(); };
   const dressPrints = () => {
     const all = state.memories ?? [];
     while (prints.length > all.length) dropPrint(prints.pop());
@@ -223,7 +231,15 @@ function startScene(state, unlock) {
       const p = prints[i] ??= { m: new T.Mesh(printGeo, new T.MeshBasicMaterial({ transparent: true, alphaTest: .01 })), key: '', at: null };
       if (!p.m.parent) root.add(p.m);
       const key = [m.id ?? i, m.frame, m.caption, state.font, state.ink, ready].join('|');
-      if (p.key !== key) { p.key = key; swap(p.m.material, Paper.print(m, state, .8)); }
+      if (p.key !== key) { p.key = key; swap(p.m.material, Paper.print({ ...m, apart: true }, state, .8)); }
+      const vkey = m.voice ? [m.voice.bars, m.voice.seconds, m.frame, state.ink, ready].join('|') : '';
+      if (p.vkey !== vkey) {
+        p.vkey = vkey;
+        if (!vkey) noTalk(p); else {
+          if (!p.v) { p.v = new T.Mesh(talkGeo, new T.MeshBasicMaterial({ transparent: true, alphaTest: .01 })); p.m.add(p.v); }
+          p.v.position.set(0, (600 - Paper.FRAMES[m.frame].cap) / 1000, .002); drawTalk(i, 0, false);
+        }
+      }
     });
     if (!all.length) album = false;
     gaze = clamp(gaze, 0, max(0, all.length - 1));
@@ -271,7 +287,7 @@ function startScene(state, unlock) {
       const to = at(i);
       p.at ??= tuck(i); // chui ra từ sau tờ giấy
       for (const n in to) if (glide(p.at, n, to[n], goal === 5 ? .24 : P === 5 ? .36 : .16, dt)) busy = true;
-      p.m.rotation.z = p.at.r; p.m.scale.setScalar(p.at.s); p.m.material.color.setScalar(p.at.d); p.m.renderOrder = Math.round(p.at.z * 100);
+      p.m.rotation.z = p.at.r; p.m.scale.setScalar(p.at.s); p.m.material.color.setScalar(p.at.d); p.m.renderOrder = Math.round(p.at.z * 100); if (p.v) { p.v.visible = seen; p.v.material.color.setScalar(p.at.d); p.v.renderOrder = p.m.renderOrder + .5; }
     });
     // Thư chỉ bắt đầu gấp khi ảnh đã lùi hết về phía sau
     held = goal < 5 && P === 5 && (sink < -.05 || prints.some(({ at: a }) => abs(a.x) > 1 || abs(a.y) > 1.3 || a.s > 1.75));
@@ -523,16 +539,21 @@ function startScene(state, unlock) {
     3: ['Vuốt lên để rút lá thư.', 'Rút thư ra', 5],
     5: ['', 'Gấp thư lại', 0],
   };
+  let lost = false;
   const label = () => {
     const s = [...STEP[goal] || STEP[1]], n = state.memories?.length ?? 0;
     if (goal === 5 && album) {
       const m = state.memories[gaze]; found = true;
-      s[0] = `Ảnh ${gaze + 1}/${n}${m.caption ? ': ' + m.caption : ''}`; s[1] = 'Đọc lại thư';
+      s[0] = `Ảnh ${gaze + 1}/${n}${m.voice ? `: voice ${Paper.time(m.voice.seconds)}` : m.caption ? ': ' + m.caption : ''}`; s[1] = 'Đọc lại thư';
     } else if (goal === 5 && n && !found) s[0] = 'Chạm vào ảnh để xem.';
     $('hint').textContent = s[0]; $('hint').hidden = !s[0]; $('hint').classList.toggle('chip', goal === 5 && !album); $('next').textContent = s[1]; $('next').disabled = false;
     // Cảnh 3D không đọc được bằng trình đọc màn hình, nên thư đã mở có thêm bản chữ ẩn
-    const words = goal === 5 ? [`Gửi ${state.to},`, state.mode === 'anh' ? 'Lá thư là một ảnh viết tay.' : state.body, state.from, ...(state.memories ?? []).map((m, i) => `Ảnh ${i + 1}: ${m.caption || 'không có lời ghi'}`)].join('\n') : '';
+    const words = goal === 5 ? [`Gửi ${state.to},`, state.mode === 'anh' ? 'Lá thư là một ảnh viết tay.' : state.body, state.from, ...(state.memories ?? []).map((m, i) => `Ảnh ${i + 1}: ${m.voice ? `có voice dài ${m.voice.seconds} giây` : m.caption || 'không có lời ghi'}`)].join('\n') : '';
     if ($('plain') && $('plain').textContent !== words) $('plain').textContent = words;
+    if ($('talk')) {
+      const v = album && goal === 5 ? state.memories[gaze]?.voice : null, on = v && Music.talking?.voice === v;
+      $('talk').hidden = !v; $('talk').textContent = on ? 'Dừng voice' : 'Nghe voice'; if (!v) lost = false; else if (lost && !on) s[0] = 'Chưa tải được voice. Bấm "Nghe voice" để thử lại.';
+    }
     if ($('album')) {
       $('album').hidden = goal !== 5 || !n || (album && n < 2);
       $('album').textContent = album ? 'Ảnh tiếp theo' : 'Xem ảnh';
@@ -545,7 +566,7 @@ function startScene(state, unlock) {
   // Máy tắt chuyển động: cảnh đổi ngay, chỉ mờ rồi hiện trong chốc lát
   const blink = () => { if (calm.matches) canvas.animate?.([{ opacity: 0 }, { opacity: 1 }], 220); };
   const go = async (n, jump) => {
-    album = false; over = -1;
+    hushTalk(); album = false; over = -1;
     if (n !== goal) { unzoom(); blink(); }
     if (n > 1 && unlock && !(await unlock())) return;
     // chỉ viết dần khi thư vừa được rút ra, không viết lại lúc đang soạn
@@ -557,12 +578,23 @@ function startScene(state, unlock) {
   };
   // Trả phong bì về lúc chưa mở, để người viết tự mở thử như người nhận
   const play = () => { go(0); found = false; P = yaw = pitch = 0; boom = -1; dirty = true; label(); };
+  // Voice của tấm đang xem: bấm lần nữa để dừng, bỏ tấm ra là dừng
+  let spoke = -1, mineTalk = false;
+  const hushTalk = () => { lost = false; if (mineTalk) { mineTalk = false; Music.quiet(); } };
+  const talkNow = async () => {
+    const v = state.memories[gaze]?.voice, i = gaze; if (!album || !v) return;
+    if (Music.talking?.voice === v) return hushTalk();
+    lost = false; mineTalk = true;
+    const ok = await Music.speak(v, () => { if (state.memories[i]?.voice === v) drawTalk(i, 0, Music.talking?.voice === v); spoke = Music.talking?.voice === v ? i : -1; label(); });
+    if (!ok && album && gaze === i) { lost = true; label(); }
+  };
+  if ($('talk')) $('talk').onclick = talkNow;
   // Đưa tấm thứ i lại gần
   const show = i => {
     if (goal !== 5 || !state.memories?.length) return;
-    const n = state.memories.length; blink(); showAll(); unzoom(); album = true; over = -1; gaze = (i + n) % n; label();
+    const n = state.memories.length; blink(); showAll(); if ((i + n) % n !== gaze || !album) hushTalk(); state.memories[(i + n) % n].voice?.load().catch(() => {}); unzoom(); album = true; over = -1; gaze = (i + n) % n; label();
   };
-  const shut = () => { blink(); unzoom(); album = false; over = -1; label(); };
+  const shut = () => { hushTalk(); blink(); unzoom(); album = false; over = -1; label(); };
   // Khi đang soạn: tới thẳng chỗ xem ảnh
   const display = i => { go(5, true).then(() => { if (state.memories?.length) show(i); }); };
   if ($('album')) $('album').onclick = () => show(album ? gaze + 1 : 0);
@@ -590,16 +622,23 @@ function startScene(state, unlock) {
     if (goal !== 5 || P < 4.9 || !prints.length) return -1;
     const all = prints.map(p => p.m), look = (dx, dy) => {
       pt.set((e.clientX + dx) / view.w * 2 - 1, 1 - (e.clientY + dy) / view.h * 2); ray.setFromCamera(pt, cam);
-      return ray.intersectObjects([...leafs, ...all])[0]?.object;
+      return ray.intersectObjects([...leafs, ...all], false)[0]?.object;
     };
     const o = look(0, 0); if (o) return all.indexOf(o);
     const near = e.pointerType === 'mouse' ? 6 : 20;
     for (const [x, y] of [[0, 1], [0, -1], [1, 0], [-1, 0], [.7, .7], [-.7, .7], [.7, -.7], [-.7, -.7]]) { const i = all.indexOf(look(x * near, y * near)); if (i >= 0) return i; }
     return -1;
   };
+  // Chạm vào nút voice của tấm đang xem; ngón tay được lệch ra ngoài một chút
+  const talkAt = e => {
+    const v = album && prints[gaze]?.v; if (!v) return false;
+    pt.set(e.clientX / view.w * 2 - 1, 1 - e.clientY / view.h * 2); ray.setFromCamera(pt, cam);
+    const h = ray.intersectObject(prints[gaze].m, false)[0]; if (!h) return false;
+    return abs(h.uv.x - .5) < .42 && abs((h.uv.y - .5) * MH - v.position.y) < .115;
+  };
   canvas.addEventListener('pointermove', e => {
     if (e.pointerType !== 'mouse' || drag || pinch) return;
-    const i = printAt(e); over = album && i === gaze ? -1 : i; canvas.style.cursor = i >= 0 ? 'pointer' : '';
+    const i = printAt(e); over = album && i === gaze ? -1 : i; canvas.style.cursor = i >= 0 || talkAt(e) ? 'pointer' : '';
   });
   canvas.addEventListener('pointerleave', () => { over = -1; });
   // Dừng ở mặt nào thì coi như đang ở bước của mặt đó
@@ -659,6 +698,7 @@ function startScene(state, unlock) {
       const n = prints.length;
       if (d.moved) { if (n > 1 && abs(d.dx) > 40) show(gaze + (d.dx < 0 ? 1 : -1)); return; }
       if (e.type !== 'pointerup') return;
+      if (talkAt(e)) return talkNow();
       const i = printAt(e);
       i >= 0 && i !== gaze ? show(i) : shut();
       return;
@@ -685,7 +725,7 @@ function startScene(state, unlock) {
   canvas.addEventListener('pointerup', drop); canvas.addEventListener('pointercancel', drop);
 
   // ---------- Vòng lặp ----------
-  let last = 0, slow = 0;
+  let last = 0, slow = 0, drawn = 0;
   const tick = time => {
     requestAnimationFrame(tick);
     const raw = (time - last) / 1000; last = time;
@@ -695,6 +735,7 @@ function startScene(state, unlock) {
     if (slow >= 45 && dpr > 1) { dpr = max(1, dpr - .5); slow = 0; layout(); }
 
     let moving = !!drag;
+    if (spoke >= 0 && time - drawn > 90) { drawn = time; const t = Music.talking; if (t && t.voice === state.memories[spoke]?.voice) drawTalk(spoke, t.part, true); }
     if (movePrints(dt)) moving = true;
     if (!(drag?.pull && drag.moved) && P !== goal && !held) {
       const back = goal < P, seg = back ? Math.ceil(P) - 1 : P | 0;

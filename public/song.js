@@ -3,6 +3,8 @@
 // Tệp gồm: 'YMA1', số kênh, 0, số khối (2 byte), số mẫu (4 byte), độ dài từng khối (2 byte mỗi khối), rồi các khối.
 // Mỗi khối 32 khung (khoảng 1 giây) giải mã được mà không cần các khối sau, nên vừa tải vừa nghe được.
 export const RATE = 32000, MAX_SONG = 2400000, LONGEST = 300;
+// Voice: tối đa 60 giây, một kênh, khoảng 32 kbps
+export const VOICE = 60, MAX_VOICE = 300000, TALK = 32000;
 const N = 1024, SHORT = 128, PER = 32, HEAD = 12;
 const EDGE = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 152, 176, 208, 240, 280, 320, 376, 432, 504, 584, 680, 792, 920, 1024], BANDS = EDGE.length - 1;
 const FILL = .17, HIGH = 14; // từ dải HIGH (khoảng 2,7 kHz) trở lên, chỗ bị làm tròn về 0 được bù chút nhiễu

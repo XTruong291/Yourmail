@@ -1,4 +1,4 @@
-(window.built ??= []).push('2.12.1');
+(window.built ??= []).push('2.13');
 // Mọi hình in trên giấy đều vẽ bằng canvas: mặt trước, lá thư, hoa văn lót, tem, dấu sáp.
 const Paper = (() => {
   const SANS = '"Be Vietnam Pro",system-ui,sans-serif';
@@ -641,7 +641,18 @@ const Paper = (() => {
     go: { name: 'Khung gỗ', photo: [135, 135, 730, 770], cap: 1050, plate: true },
     tim: { name: 'Trái tim', photo: [70, 60, 860, 860], cap: 1060, plate: true },
   };
-  // m: {frame, caption, img}; s: lấy kiểu chữ và màu mực của lá thư. Chỗ trống ngoài khung là trong suốt.
+  // Nút phát và vạch sóng âm nằm dưới ảnh, tấm 780 x 150. part: phần đã nghe, on: đang phát
+  const time = s => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
+  function voice(v, s, part = 0, on = false, k = 1) {
+    const W = 780, H = 150, [c, g] = make(W, H, k), ink = STYLE.ink[s.ink].base, bars = v.bars, n = bars.length;
+    g.fillStyle = '#fff8e8'; g.strokeStyle = ink + '55'; g.lineWidth = 3; g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, 71); g.fill(); g.stroke();
+    g.fillStyle = ink; g.beginPath(); g.arc(75, 75, 54, 0, 7); g.fill(); g.fillStyle = '#fff8e8';
+    if (on) { g.fillRect(55, 52, 14, 46); g.fillRect(81, 52, 14, 46); } else { g.beginPath(); g.moveTo(59, 46); g.lineTo(59, 104); g.lineTo(106, 75); g.fill(); }
+    for (let i = 0; i < n; i++) { const h = 12 + +bars[i] / 9 * 78; g.fillStyle = (i + .5) / n <= part ? ink : ink + '59'; g.beginPath(); g.roundRect(156 + i * 14.4, 75 - h / 2, 8, h, 4); g.fill(); }
+    g.fillStyle = ink; g.font = `600 40px ${SANS}`; g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText(time(on || part ? v.seconds * (1 - part) : v.seconds), W - 36, 78);
+    return c;
+  }
+  // m: {frame, caption, img, voice}; s: lấy kiểu chữ và màu mực của lá thư. Chỗ trống ngoài khung là trong suốt.
   function print(m, s, k = 1) {
     const W = 1000, H = 1200, [c, g] = make(W, H, k), f = FRAMES[m.frame], [x, y, w, h] = f.photo, rnd = dice(7);
     const lift = on => { g.shadowColor = on ? '#2a1a0a66' : 'transparent'; g.shadowBlur = on ? 22 * k : 0; g.shadowOffsetY = on ? 8 * k : 0; };
@@ -675,7 +686,8 @@ const Paper = (() => {
       lift(true); g.fillStyle = '#fffefa'; shape(465); g.fill(); lift(false);
       g.save(); shape(425); g.clip(); g.fillStyle = '#f3d6d6'; g.fillRect(x, y, w, h); if (m.img) place(g, m.img, x, y, w, h, true); g.restore();
     }
-    const text = m.caption?.trim();
+    const text = m.voice ? '' : m.caption?.trim();
+    if (m.voice && !m.apart) g.drawImage(voice(m.voice, s, 0, false, k), W / 2 - 390, f.cap - 75, 780, 150);
     if (text) {
       let size = 78, lines;
       do { size -= 2; g.font = hand(s, size); lines = wrap(g, text, f.plate ? 700 : 780); } while (size > 34 && (lines.length > 2 || lines.length * size * 1.6 > 165));
@@ -730,5 +742,5 @@ const Paper = (() => {
     return c;
   }
 
-  return { COLORS, STYLE, DEFAULTS, PRESETS, FRAMES, print, thumb, initial, SANS, hand, noise, tile, fleck, front, letter, seal, backdrop, leaves };
+  return { COLORS, STYLE, DEFAULTS, PRESETS, FRAMES, print, voice, time, thumb, initial, SANS, hand, noise, tile, fleck, front, letter, seal, backdrop, leaves };
 })();
