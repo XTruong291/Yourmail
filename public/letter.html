@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi" data-v="2.9">
+<html lang="vi" data-v="2.9.1">
 <head>
 <meta charset="utf-8">
 <title>Bạn có một lá thư</title>
@@ -21,12 +21,13 @@
 </header>
 
 <main id="dock">
+  <div id="plain" class="unseen"></div>
   <div class="mid">
   <p id="hint" aria-live="polite">Đang mang thư tới…</p>
   <button id="zoom-reset" class="quiet" hidden>Về cỡ ban đầu</button>
   <div class="row">
     <button id="next" disabled>Lật phong bì</button>
-    <button id="album" class="quiet" hidden>Xem ảnh</button>
+    <button id="album" class="quiet unseen" hidden>Xem ảnh</button>
     <button id="read" class="quiet" hidden>Đọc dạng chữ</button>
   </div>
   </div>

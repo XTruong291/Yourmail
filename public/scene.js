@@ -1,4 +1,4 @@
-(window.built ??= []).push('2.9');
+(window.built ??= []).push('2.9.1');
 {
 // ---------- Cảnh 3D ----------
 // Đổi màu nền và màu chữ của trang theo phông nền đang chọn
@@ -212,9 +212,9 @@ function startScene(state, unlock) {
   const leafs = [];
   for (const [g, parent] of [[slice(1, 0), sheet], [slice(2, PH / 2), hingeT], [slice(0, -PH / 2), hingeB]]) leafs.push(mesh(g, sheetMat, parent), mesh(g, sheetBack, parent, false));
 
-  // Ảnh kỷ niệm: nằm hé sau lá thư, xòe ra khi xem ảnh, hoặc một tấm đưa lại gần
+  // Ảnh kỷ niệm: nằm hé sau lá thư; chạm vào thì tấm đó lại gần, các tấm khác nằm phía sau
   const prints = [], MW = 1, MH = 1.2, printGeo = new T.PlaneGeometry(MW, MH);
-  let album = false, gaze = -1, sink = 0;
+  let album = false, gaze = 0, sink = 0, over = -1, held = false, found = false;
   const dropPrint = p => { root.remove(p.m); p.m.material.map?.dispose(); p.m.material.dispose(); };
   const dressPrints = () => {
     const all = state.memories ?? [];
@@ -226,41 +226,55 @@ function startScene(state, unlock) {
       if (p.key !== key) { p.key = key; swap(p.m.material, Paper.print(m, state, .8)); }
     });
     if (!all.length) album = false;
-    gaze = min(gaze, all.length - 1);
+    gaze = clamp(gaze, 0, max(0, all.length - 1));
   };
   const spots = () => {
     const unit = max(FRAMES[5][0] / max(120, view.w - inset.r), FRAMES[5][1] / max(120, view.h - inset.t - inset.b));
     const aw = (view.w - inset.r) * unit, ah = (view.h - inset.t - inset.b) * unit, wide = aw > ah * 1.1, n = prints.length;
+    // Các tấm còn lại chia hai bên (hoặc trên dưới) tấm đang xem để tấm nào cũng ló ra và chạm được
     const fan = i => {
-      const turn = [.07, -.06, .05][i];
-      if (n === 1) { const s = min(aw * .84, ah * .78); return [0, 0, s, turn * .6]; }
-      if (wide) { const s = min(aw * .92 / n, ah * .72); return [(i - (n - 1) / 2) * s * 1.02, [.12, -.1, .1][i], s, turn]; }
-      const s = min(aw * .62, ah / (n + .3)), side = (aw - s) * .42;
-      return [i % 2 ? side : -side, ((n - 1) / 2 - i) * (ah - s * 1.2) / (n - 1) * .97, s, turn];
+      const first = n > 2 ? i === (gaze === 0 ? 1 : 0) : i < gaze, d = first ? -1 : 1, turn = [.07, -.06, .05][i];
+      if (wide) { const s = min(aw * .28, ah * .6); return [d * min(aw / 2 - s * .56, ah * .41 + s * .3), .1 * d, s, turn]; }
+      const s = min(aw * .56, ah * .32); return [d * (aw - s) * .4, -d * (ah / 2 - s * .6), s, turn];
     };
-    return { floor: -(ah / 2 + inset.b * unit) - LH / 2 - 1.2, at: i => {
+    // Gọn sau khúc giữa của tờ thư, nên thư gấp hay mở thì ảnh vẫn được che kín
+    const tuck = i => ({ x: 0, y: 0, z: .94 - i * .03, s: 1.3, r: 0, d: 1 }), out = goal === 5 && P > 4.75;
+    return { tuck, floor: -(ah / 2 + inset.b * unit) - LH / 2 - 1.2, at: i => {
+      if (!out && P < 5) return tuck(i);
+      const big = i === over ? 1.07 : 1;
+      // gấp thư: ảnh thụt dần vào sau tờ giấy còn mở
+      if (!out) { const [x, y] = wide ? [[-.6, .5], [.6, .2], [-.6, -.4]][i] : [[-.4, .9], [.4, .9], [0, .9]][i]; return { x, y, z: .94 - i * .03, s: 1.6, r: 0, d: 1 }; }
       if (album) {
         const [x, y, s, r] = fan(i);
-        if (gaze < 0) return { x, y, z: 1.2 + i * .04, s, r, d: 1 };
-        return i === gaze ? { x: 0, y: 0, z: 1.5, s: min(aw * .94, ah * .82), r: 0, d: 1 } : { x, y, z: 1 + i * .04, s: s * .9, r, d: .45 };
+        return i === gaze ? { x: 0, y: 0, z: 1.04, s: min(aw * .94, ah * .82), r: 0, d: 1 } : { x, y, z: .85 - i * .03, s: s * big, r, d: i === over ? .75 : .45 };
       }
-      if (wide) return { ...[{ x: -2.2, y: 1.35, r: .13 }, { x: 2.25, y: .35, r: -.1 }, { x: -2.15, y: -1.3, r: -.07 }][i], z: .94 - i * .03, s: 1.9, d: 1 };
-      return { ...[{ x: -1, r: .1 }, { x: 1.05, r: -.09 }, { x: .05, r: .03 }][i], y: min(2.75, ah / 2 - .7), z: .94 - i * .03, s: 1.7, d: 1 };
+      if (wide) return { ...[{ x: -2.2, y: 1.35, r: .13 }, { x: 2.25, y: .35, r: -.1 }, { x: -2.15, y: -1.3, r: -.07 }][i], z: .94 - i * .03, s: 1.9 * big, d: 1 };
+      return { ...[{ x: -1, r: .1 }, { x: 1.05, r: -.09 }, { x: .05, r: .03 }][i], y: min(2.75, ah / 2 - .7), z: .94 - i * .03, s: 1.7 * big, d: 1 };
     } };
   };
+  // Đi tới đích như lò xo tắt dần: khởi động và dừng đều êm, đổi hướng giữa chừng cũng không giật
+  const glide = (o, key, to, sec, dt) => {
+    const v = o.v ??= {}, now = o[key], w = 2 / sec, x = w * dt, e = 1 / (1 + x + .48 * x * x + .235 * x ** 3), t = ((v[key] ?? 0) + w * (now - to)) * dt;
+    v[key] = ((v[key] ?? 0) - w * t) * e; o[key] = to + (now - to + t) * e;
+    if (calm.matches || (abs(o[key] - to) < .003 && abs(v[key]) < .02)) { o[key] = to; v[key] = 0; return false; }
+    return true;
+  };
+  const drift = { sink: 0 };
+  // Ảnh luôn ở sau mặt tờ thư (z 1.1), nên khi thư hạ xuống hay dâng lên không tấm nào xuyên qua giấy.
   // Trả về true khi ảnh còn đang chuyển động
   const movePrints = dt => {
-    if (!prints.length) { sink = 0; return false; }
-    const k = calm.matches ? 1 : 1 - Math.exp(-dt * 6), { floor, at } = spots(), seen = P > 4.7;
-    const fall = album ? floor : 0; let busy = abs(fall - sink) > .004; sink = busy ? lerp(sink, fall, k) : fall;
+    if (!prints.length) { sink = drift.sink = 0; held = false; return false; }
+    const { floor, at, tuck } = spots(), seen = P > 4.15;
+    let busy = glide(drift, 'sink', album ? floor : 0, .24, dt); sink = drift.sink;
     prints.forEach((p, i) => {
       p.m.visible = seen;
-      if (!seen) { p.at = null; return; }
       const to = at(i);
-      p.at ??= calm.matches ? to : { x: to.x * .4, y: to.y * .45, z: to.z, s: to.s * .9, r: 0, d: 1 }; // chui ra từ sau tờ giấy
-      for (const n in to) { if (abs(to[n] - p.at[n]) > .003) { p.at[n] = lerp(p.at[n], to[n], k); busy = true; } else p.at[n] = to[n]; }
-      p.m.position.set(p.at.x, p.at.y, p.at.z); p.m.rotation.z = p.at.r; p.m.scale.setScalar(p.at.s); p.m.material.color.setScalar(p.at.d); p.m.renderOrder = Math.round(p.at.z * 100);
+      p.at ??= tuck(i); // chui ra từ sau tờ giấy
+      for (const n in to) if (glide(p.at, n, to[n], goal === 5 ? .24 : P === 5 ? .36 : .16, dt)) busy = true;
+      p.m.rotation.z = p.at.r; p.m.scale.setScalar(p.at.s); p.m.material.color.setScalar(p.at.d); p.m.renderOrder = Math.round(p.at.z * 100);
     });
+    // Thư chỉ bắt đầu gấp khi ảnh đã lùi hết về phía sau
+    held = goal < 5 && P === 5 && (sink < -.05 || prints.some(({ at: a }) => abs(a.x) > 1 || abs(a.y) > 1.3 || a.s > 1.75));
     return busy;
   };
 
@@ -417,6 +431,8 @@ function startScene(state, unlock) {
     const come = ease(clamp(u * 1.25));
     sheet.position.set(0, lerp(lerp(-.46, 2.62, rise), 0, come) + sink, lerp(-.03, 1.1, come));
     sheet.rotation.x = -.12 * sin(PI * come);
+    // ảnh đi theo tờ thư
+    for (const { m, at: a } of prints) if (a) { m.position.set(a.x, a.y + sheet.position.y - sink, a.z + sheet.position.z - 1.1); m.rotation.x = sheet.rotation.x; }
     const oT = ease(clamp((u - .3) / .6)), oB = ease(clamp((u - .45) / .55));
     hingeT.rotation.x = lerp(PI * .991, .045, oT);
     hingeB.rotation.x = -lerp(PI * .994, .045, oB);
@@ -509,14 +525,17 @@ function startScene(state, unlock) {
   const label = () => {
     const s = [...STEP[goal] || STEP[1]], n = state.memories?.length ?? 0;
     if (goal === 5 && album) {
-      const m = state.memories[gaze];
-      s[0] = m ? `Ảnh ${gaze + 1}/${n}${m.caption ? ': ' + m.caption : ''}` : 'Chạm vào ảnh để xem gần.'; s[1] = 'Đọc lại thư';
-    }
+      const m = state.memories[gaze]; found = true;
+      s[0] = `Ảnh ${gaze + 1}/${n}${m.caption ? ': ' + m.caption : ''}`; s[1] = 'Đọc lại thư';
+    } else if (goal === 5 && n && !found) s[0] = 'Chạm vào ảnh để xem.';
     $('hint').textContent = s[0]; $('hint').hidden = !s[0]; $('next').textContent = s[1]; $('next').disabled = false;
-    $('read').hidden = goal !== 5 || album;
+    // Cảnh 3D không đọc được bằng trình đọc màn hình, nên thư đã mở có thêm bản chữ ẩn
+    const words = goal === 5 ? [`Gửi ${state.to},`, state.mode === 'anh' ? 'Lá thư là một ảnh viết tay.' : state.body, state.from, ...(state.memories ?? []).map((m, i) => `Ảnh ${i + 1}: ${m.caption || 'không có lời ghi'}`)].join('\n') : '';
+    if ($('plain') && $('plain').textContent !== words) $('plain').textContent = words;
     if ($('album')) {
-      $('album').hidden = goal !== 5 || !n || (album && n < 2 && gaze === 0);
-      $('album').textContent = !album ? 'Xem ảnh' : gaze < 0 ? 'Xem gần' : 'Ảnh tiếp theo';
+      $('album').hidden = goal !== 5 || !n || (album && n < 2);
+      $('album').textContent = album ? 'Ảnh tiếp theo' : 'Xem ảnh';
+      $('album').classList.toggle('unseen', !album); // chưa xem ảnh thì nút chỉ dành cho bàn phím
     }
     want.b = !$('panel') || $('panel').hidden ? $('dock').offsetHeight + 14 : want.b;
     keep(aim); dirty = true;
@@ -525,32 +544,32 @@ function startScene(state, unlock) {
   let queue = [], rest = 0;
   const go = async (n, jump, auto) => {
     if (!auto) queue = [];
-    album = false; gaze = -1;
+    album = false; over = -1;
     if (n !== goal) unzoom();
     if (n > 1 && unlock && !(await unlock())) return;
     // chỉ viết dần khi thư vừa được rút ra, không viết lại lúc đang soạn
     const editing = $('panel') && !$('panel').hidden;
-    if (n === 5 && goal < 5 && !jump && !editing && !calm.matches && state.reveal === 'dan') armPen();
-    else if (n !== 5 || jump) showAll();
+    if (n === 5 && goal < 5 && P < 4.5 && !jump && !editing && !calm.matches && state.reveal === 'dan') armPen();
+    else if (n !== 5 ? P > 4.5 : jump) showAll();
     if (jump && abs(n - P) > 1) P = n > 1 ? n - 1 : 1;
     goal = n; label(); if (calm.matches) P = n; dirty = true;
   };
   // Diễn lại từ đầu cho người viết xem thử
-  const play = () => { go(0); P = yaw = pitch = 0; boom = -1; queue = [1, 3, 5]; rest = .5; dirty = true; };
-  // Xem ảnh: i < 0 là xòe tất cả, còn lại là đưa một tấm lại gần
-  const show = (i = -1) => {
+  const play = () => { go(0); found = false; P = yaw = pitch = 0; boom = -1; queue = [1, 3, 5]; rest = .5; dirty = true; };
+  // Đưa tấm thứ i lại gần
+  const show = i => {
     if (goal !== 5 || !state.memories?.length) return;
-    const n = state.memories.length; showAll(); unzoom(); album = true; gaze = i < 0 ? -1 : i % n; label();
+    const n = state.memories.length; showAll(); unzoom(); album = true; over = -1; gaze = (i + n) % n; label();
   };
-  const shut = () => { unzoom(); album = false; gaze = -1; label(); };
+  const shut = () => { unzoom(); album = false; over = -1; label(); };
   // Khi đang soạn: tới thẳng chỗ xem ảnh
   const display = i => { go(5, true).then(() => { if (state.memories?.length) show(i); }); };
-  if ($('album')) $('album').onclick = () => show(album ? gaze + 1 : -1);
+  if ($('album')) $('album').onclick = () => show(album ? gaze + 1 : 0);
   addEventListener('keydown', e => {
     const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key], n = state.memories?.length;
     if (!album || !n || document.querySelector('dialog[open]') || e.target.closest?.('input,textarea,[role=tab],#panel')) return;
-    if (d) { e.preventDefault(); show(gaze < 0 ? (d > 0 ? 0 : n - 1) : (gaze + d + n) % n); }
-    else if (e.key === 'Escape') gaze < 0 ? shut() : show(-1);
+    if (d) { e.preventDefault(); show(gaze + d); }
+    else if (e.key === 'Escape') shut();
   });
   $('next').onclick = () => album ? shut() : go((STEP[goal] || STEP[1])[2]);
 
@@ -563,6 +582,23 @@ function startScene(state, unlock) {
     if (facingBack() && P < 1.1 && ray.intersectObject(hit).length) return 'seal';
     return ray.intersectObject(env, true).length || ray.intersectObjects(leafs).length ? 'env' : '';
   };
+  // Ảnh đang nằm dưới ngón tay, -1 nếu không có. Mép ảnh ló ra khá hẹp nên nhận cả chỗ sát bên ngoài.
+  const printAt = e => {
+    if (goal !== 5 || P < 4.9 || !prints.length) return -1;
+    const all = prints.map(p => p.m), look = (dx, dy) => {
+      pt.set((e.clientX + dx) / view.w * 2 - 1, 1 - (e.clientY + dy) / view.h * 2); ray.setFromCamera(pt, cam);
+      return ray.intersectObjects([...leafs, ...all])[0]?.object;
+    };
+    const o = look(0, 0); if (o) return all.indexOf(o);
+    const near = e.pointerType === 'mouse' ? 6 : 20;
+    for (const [x, y] of [[0, 1], [0, -1], [1, 0], [-1, 0], [.7, .7], [-.7, .7], [.7, -.7], [-.7, -.7]]) { const i = all.indexOf(look(x * near, y * near)); if (i >= 0) return i; }
+    return -1;
+  };
+  canvas.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse' || drag || pinch) return;
+    const i = printAt(e); over = album && i === gaze ? -1 : i; canvas.style.cursor = i >= 0 ? 'pointer' : '';
+  });
+  canvas.addEventListener('pointerleave', () => { over = -1; });
   // Dừng ở mặt nào thì coi như đang ở bước của mặt đó
   const settle = () => {
     if (P > 1 || goal > 1) return;
@@ -618,13 +654,14 @@ function startScene(state, unlock) {
     const d = drag; drag = null;
     if (album) {
       const n = prints.length;
-      if (d.moved) { if (gaze >= 0 && n > 1 && abs(d.dx) > 40) show((gaze + (d.dx < 0 ? 1 : -1) + n) % n); return; }
+      if (d.moved) { if (n > 1 && abs(d.dx) > 40) show(gaze + (d.dx < 0 ? 1 : -1)); return; }
       if (e.type !== 'pointerup') return;
-      pt.set(e.clientX / view.w * 2 - 1, 1 - e.clientY / view.h * 2); ray.setFromCamera(pt, cam);
-      const found = ray.intersectObjects(prints.map(p => p.m))[0], i = prints.findIndex(p => p.m === found?.object);
-      if (gaze >= 0) show(i >= 0 && i !== gaze ? i : -1); else if (i >= 0) show(i);
+      const i = printAt(e);
+      i >= 0 && i !== gaze ? show(i) : shut();
       return;
     }
+    const i = d.moved || e.type !== 'pointerup' ? -1 : printAt(e);
+    if (i >= 0) { tap.t = -1e9; show(i); return; }
     if (d.moved) {
       if (d.pull) go(P > 3.28 ? 5 : 3);
       else if (P <= 1 && goal <= 1) { yaw += clamp(vYaw * .16, -.6, .6); settle(); }
@@ -655,14 +692,14 @@ function startScene(state, unlock) {
     if (slow >= 45 && dpr > 1) { dpr = max(1, dpr - .5); slow = 0; layout(); }
 
     let moving = !!drag;
-    if (!(drag?.pull && drag.moved) && P !== goal) {
+    if (movePrints(dt)) moving = true;
+    if (!(drag?.pull && drag.moved) && P !== goal && !held) {
       const back = goal < P, seg = back ? Math.ceil(P) - 1 : P | 0;
       const v = dt / DUR[clamp(seg, 0, 4)] * (back ? 1.9 : 1);
       const was = P;
       P = back ? max(goal, P - v) : min(goal, P + v); moving = true;
       if (paperBits && was < 1.3 && P >= 1.3 && !calm.matches) boom = clock;
     } else if (queue.length && P === goal && (rest -= dt) < 0) { rest = .45; go(queue.shift(), false, true); }
-    if (movePrints(dt)) moving = true;
     if (paperBits && boom >= 0) { if (clock - boom < 2.4) moving = true; else boom = -1; }
     if (quill.uPen.value >= 0 && P > 4.9) {
       quill.uPen.value += dt * penEnd / penTime; moving = true;
@@ -686,7 +723,7 @@ function startScene(state, unlock) {
   fonts.then(() => { printed.clear(); pressed = ''; ready++; repaint(); });
   label(); layout(); requestAnimationFrame(tick);
   showZoom();
-  return { go, play, display, get look() { return [album, gaze]; }, repaint, layout, unzoom, get p() { return P; }, get zoom() { return { ...now, z: 1 / now.s }; } };
+  return { go, play, display, get look() { return [album, gaze]; }, get prints() { return prints.map(p => ({ ...p.at, on: p.m.visible, y3: p.m.position.y })); }, repaint, layout, unzoom, get p() { return P; }, get zoom() { return { ...now, z: 1 / now.s }; } };
 }
 window.startScene = startScene;
 }
