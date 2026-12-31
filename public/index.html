@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi" data-v="2.10">
+<html lang="vi" data-v="2.11">
 <head>
 <meta charset="utf-8">
 <title>Yourmail</title>
@@ -201,7 +201,9 @@
       <p id="clip-msg" class="note" role="status"></p>
       <div id="clip-tools" hidden>
         <canvas id="clip-wave" aria-hidden="true"></canvas>
+        <div id="clip-mode" class="choices" role="group" aria-label="Độ dài nhạc"><button type="button" id="clip-whole">Cả bài</button><button type="button" id="clip-some">Một đoạn</button></div>
         <label for="clip-start" id="clip-row"><span id="clip-range"></span><input id="clip-start" type="range" min="0" step="1"></label>
+        <label for="clip-sec" id="clip-long"><span id="clip-length"></span><input id="clip-sec" type="range" min="10" step="5"></label>
         <p class="note">Chỉ dùng bài bạn có quyền chia sẻ. Bạn chịu trách nhiệm về bài mình chọn.</p>
       </div>
       <p class="note">Bấm để nghe thử. Người nhận nghe từ lần chạm đầu tiên và có nút tắt.</p>

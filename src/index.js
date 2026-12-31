@@ -63,8 +63,8 @@ export function createApp(verify = createVerifier()) {
         return json(await letters.open(env, id, uid));
       },
     }],
-    [`/api/letters/${ID}/(?:images/(photo|ink|paper|memory[0-2])|music)`, {
-      GET: async (env, rq, id, kind) => letters.image(env, id, kind, await claims(env, rq).then(c => c.sub, () => null)),
+    [`/api/letters/${ID}/(?:images/(photo|ink|paper|memory[0-2])|(music(?:/[0-9])?))`, {
+      GET: async (env, rq, id, kind, music) => letters.image(env, id, kind ?? music, await claims(env, rq).then(c => c.sub, () => null)),
     }],
     ['/t/[^/]*', { GET: page, HEAD: page }],
   ].map(([path, methods]) => [new RegExp(`^${path}$`), methods]);

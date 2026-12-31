@@ -1,4 +1,4 @@
-(window.built ??= []).push('2.10');
+(window.built ??= []).push('2.11');
 // Trang người nhận mở thư. Nội dung chỉ được tải khi người đọc bóc thư.
 {
 const $ = id => document.getElementById(id);
@@ -29,6 +29,20 @@ const picture = async blob => {
   try { img.src = u; await img.decode(); return img; } finally { URL.revokeObjectURL(u); }
 };
 
+// Tải lần lượt từng phần nhạc; hỏng thì thử lại một lần, vẫn hỏng thì phần đó là null
+const tracks = (music, token) => {
+  const get = async path => {
+    for (const wait of [1500, 0]) {
+      try { const p = await fetch(url + path, { headers: token ? { Authorization: 'Bearer ' + token } : {} }); if (p.ok) return new Uint8Array(await p.arrayBuffer()); } catch {}
+      await giveUp(wait);
+    }
+    return null;
+  };
+  if (music === true) return { parts: [get('/music')] };
+  const parts = []; for (let i = 0; i < music.parts; i++) { const before = parts[i - 1]; parts.push((async () => (await before) === null ? null : get('/music/' + i))()); }
+  return { parts, size: music.size };
+};
+
 // Gọi /open đúng một lần, bấm nhiều lần vẫn dùng chung một yêu cầu
 const unlock = () => opened || (pending ??= load().finally(() => { pending = null; }));
 async function load() {
@@ -53,7 +67,7 @@ async function load() {
       return { ...m, id: i, img: await picture(await p.blob()) };
     }));
     // Nhạc riêng tải sau, không bắt người đọc phải chờ; hỏng thì thư vẫn đọc được
-    if (letter.music) fetch(url + '/music', { headers: token ? { Authorization: 'Bearer ' + token } : {} }).then(async p => { if (p.ok) gotClip(new Uint8Array(await p.arrayBuffer())); }).catch(() => {});
+    if (letter.music) gotClip(tracks(letter.music, token));
     state.body = letter.body;
     opened = true; hint(scene ? before : ''); scene?.repaint();
     return true;

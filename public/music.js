@@ -1,4 +1,4 @@
-(window.built ??= []).push('2.10');
+(window.built ??= []).push('2.11');
 // Nhạc nền. Không có tệp ghi âm nào: máy tự tạo tiếng đàn từ các nốt dưới đây, nguồn gốc ghi ở NHAC.md.
 const Music = (() => {
   const RATE = 24000, TAU = 2 * Math.PI;
@@ -101,11 +101,13 @@ const Music = (() => {
   // ---------- Phát ----------
   let ctx = null, gain = null, source = null, want = '', playing = '';
   const made = new Map();
-  // Nhạc của người viết: load trả về các byte của đoạn nhạc
+  // Nhạc của người viết: load trả về {parts, size}: các phần của tệp nhạc (có thể còn đang tải) và tổng độ dài
   let load = null;
   const own = f => { load = f; made.delete('rieng'); if (playing === 'rieng') hush(); };
   async function clip() {
-    const bytes = await load(), m = await import('/clip.js');
+    const from = await load(), one = await from.parts[0], song = await import('/song.js'), meta = song.info(one, from.size ?? one.length);
+    if (meta) return { start: out => stream(song, meta, from, one, out) };
+    const bytes = new Uint8Array(await new Blob(await Promise.all(from.parts)).arrayBuffer()), m = await import('/clip.js');
     let parts = [], rate = m.RATE;
     if (m.kind(bytes) === 'audio/wav') parts = [m.decode(bytes)];
     else { const b = await ctx.decodeAudioData(bytes.slice().buffer); rate = b.sampleRate; for (let i = 0; i < Math.min(2, b.numberOfChannels); i++) parts.push(b.getChannelData(i).slice()); }
@@ -120,6 +122,32 @@ const Music = (() => {
       for (let i = 0; i < o.length; i++) o[i] *= k;
       return o;
     }) };
+  }
+  // Vừa tải vừa giải mã vừa phát, chỉ làm trước vài giây nên không chiếm nhiều bộ nhớ.
+  // Mỗi mẩu dài đúng 32768 mẫu và chồng lên mẩu sau một chút để không nghe chỗ nối.
+  function stream(song, meta, from, one, out) {
+    const LEN = 32768, LAP = 640, rest = ms => new Promise(r => setTimeout(r, ms)), d = song.decoder(meta), bytes = new Uint8Array(from.size ?? one.length), nodes = new Set();
+    let have = 0, part = 0, dead = false, kept = null, when = 0;
+    const piece = async () => {
+      while (!kept || kept[0].length < LEN + LAP) {
+        while (have < d.need) { const p = await from.parts[part++]; if (!p || have + p.length > bytes.length) throw new Error('Thiếu nhạc'); bytes.set(p, have); have += p.length; }
+        const more = d.next(bytes); kept = kept ? kept.map((a, i) => { const j = new Float32Array(a.length + more[i].length); j.set(a); j.set(more[i], a.length); return j; }) : more;
+      }
+      const now = kept.map(a => a.slice(0, LEN + LAP)); kept = kept.map(a => a.subarray(LEN));
+      for (const a of now) for (let i = 0; i < LAP; i++) { a[i] *= i / LAP; a[LEN + i] *= 1 - i / LAP; }
+      return now;
+    };
+    (async () => {
+      while (!dead) {
+        const p = await piece(); if (dead) return;
+        // mạng chậm thì im một lát rồi phát tiếp từ chỗ đang dở
+        if (when < ctx.currentTime + .03) when = ctx.currentTime + .15;
+        const b = ctx.createBuffer(p.length, LEN + LAP, song.RATE), s = ctx.createBufferSource(); p.forEach((a, i) => b.getChannelData(i).set(a));
+        s.buffer = b; s.connect(out); s.start(when); nodes.add(s); s.onended = () => { nodes.delete(s); s.disconnect(); }; when += LEN / song.RATE;
+        do await rest(when - ctx.currentTime > 4 ? 400 : 40); while (!dead && when - ctx.currentTime > 4);
+      }
+    })().catch(() => {});
+    return { stop: t => { dead = true; for (const s of nodes) s.stop(t); } };
   }
   const prepare = async kind => kind === 'rieng' ? clip() : { rate: RATE, parts: [await render(kind)] };
   const hush = () => { if (!source) return; const s = source; source = null; playing = ''; gain.gain.cancelScheduledValues(0); gain.gain.setTargetAtTime(0, ctx.currentTime, .12); s.stop(ctx.currentTime + .6); };
@@ -144,10 +172,11 @@ const Music = (() => {
     try { data = await job; } catch { if (made.get(kind) === job) made.delete(kind); return; }
     if (made.get(kind) !== job || want !== kind || playing === kind) return;
     hush();
+    gain = ctx.createGain(); gain.gain.setValueAtTime(0, ctx.currentTime); gain.gain.linearRampToValueAtTime(.5, ctx.currentTime + 2.5); gain.connect(ctx.destination); playing = kind;
+    if (data.start) { source = data.start(gain); return; }
     const b = ctx.createBuffer(data.parts.length, data.parts[0].length, data.rate); data.parts.forEach((p, i) => b.getChannelData(i).set(p));
     source = ctx.createBufferSource(); source.buffer = b; source.loop = true;
-    gain = ctx.createGain(); gain.gain.setValueAtTime(0, ctx.currentTime); gain.gain.linearRampToValueAtTime(.5, ctx.currentTime + 2.5);
-    source.connect(gain).connect(ctx.destination); source.start(); playing = kind;
+    source.connect(gain); source.start();
   }
   const stop = () => { want = ''; hush(); };
   return { play, stop, own, render, RATE, TUNES, get playing() { return playing; }, get state() { return ctx?.state; } };

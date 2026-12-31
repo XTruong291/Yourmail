@@ -1,4 +1,4 @@
-(window.built ??= []).push('2.10');
+(window.built ??= []).push('2.11');
 {
 const $ = id => document.getElementById(id);
 const KEY = 'phong-bi-3d';
@@ -193,24 +193,52 @@ $('musics').addEventListener('click', e => { if (e.target.closest('button')) lis
 $('music-hush').onclick = () => listen(!hearing);
 
 // ---------- Nhạc của bạn ----------
-// clip: {total, peaks, mono, mp3, start, data}. data là đoạn sẽ gửi đi, cũng chính là đoạn nghe thử.
+// clip: {total, peaks, parts, mp3, whole, start, sec, data, ready}. data là tệp sẽ gửi đi, cũng chính là tiếng nghe thử.
 const mine = $('musics').lastChild, clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-let Clip = null, later = 0;
-const span = c => Math.min(Clip.SECONDS, c.total);
+let Clip = null, Song = null, later = 0, worker = null, turn = 0;
+const span = c => c.whole ? c.total : Math.min(c.sec, c.total);
 function drawClip() {
   const c = state.clip; mine.hidden = $('clip-tools').hidden = $('clip-drop').hidden = !c; $('clip-pick').textContent = c ? 'Đổi bài khác' : 'Tải nhạc lên';
   if (!c) return;
-  $('clip-row').hidden = c.total <= Clip.SECONDS + 1; $('clip-start').max = Math.max(0, Math.floor(c.total - Clip.SECONDS)); $('clip-start').value = c.start;
+  const fits = c.total <= Song.LONGEST;
+  $('clip-mode').hidden = !fits || c.total < 15; $('clip-row').hidden = $('clip-long').hidden = c.whole;
+  $('clip-whole').setAttribute('aria-pressed', c.whole); $('clip-some').setAttribute('aria-pressed', !c.whole);
+  $('clip-start').max = Math.max(0, Math.floor(c.total - span(c))); $('clip-start').value = c.start; $('clip-sec').max = Math.floor(Math.min(Song.LONGEST, c.total) / 5) * 5; $('clip-sec').value = c.sec;
   $('clip-range').textContent = `Đoạn từ ${clock(c.start)} đến ${clock(c.start + span(c))}`; $('clip-start').setAttribute('aria-valuetext', $('clip-range').textContent);
+  $('clip-length').textContent = `Dài ${clock(span(c))}`; $('clip-sec').setAttribute('aria-valuetext', $('clip-length').textContent);
   const v = $('clip-wave'), W = v.width = 640, H = v.height = 112, g = v.getContext('2d'), n = c.peaks.length, a = c.start / c.total, z = (c.start + span(c)) / c.total;
   g.fillStyle = '#f2b43055'; g.fillRect(a * W, 0, (z - a) * W, H);
   c.peaks.forEach((p, i) => { const t = (i + .5) / n, h = Math.max(3, p * (H - 12)); g.fillStyle = t >= a && t <= z ? '#14303d' : '#14303d59'; g.fillRect(i * W / n, (H - h) / 2, W / n * .65, h); });
 }
+const halt = () => { turn++; worker?.terminate(); worker = null; clearTimeout(later); };
+// Nén ở luồng riêng. Trình duyệt không chạy được luồng riêng thì nén ngay trong trang, nghỉ giữa chừng.
+function squeeze(c, tell) {
+  const me = turn, make = () => Song.shape(c.parts, c.start, span(c));
+  const here = async () => {
+    const job = Song.encode(make());
+    for (let r = job.next(); me === turn; r = job.next()) { if (r.done) return r.value; tell(r.value); await new Promise(f => setTimeout(f)); }
+    return new Promise(() => {});
+  };
+  return new Promise((done, fail) => {
+    const plan = () => { worker = null; here().then(done, fail); };
+    try {
+      const w = worker = new Worker('/song-worker.js', { type: 'module' }), parts = make();
+      w.onmessage = e => { if (e.data.data) { w.terminate(); if (worker === w) worker = null; done(e.data.data); } else tell(e.data.part); };
+      w.onerror = e => { e.preventDefault(); w.terminate(); if (me === turn) plan(); };
+      w.postMessage(parts, parts.map(p => p.buffer));
+    } catch { plan(); }
+  });
+}
 function cutClip() {
-  const c = state.clip; c.data = null;
-  if (c.mp3) { const d = Clip.cutMp3(c.mp3.bytes, c.mp3.all, c.start); if (d.length <= Clip.MAX_CLIP) c.data = d; }
-  c.data ??= Clip.encode(c.mono.subarray(Math.round(c.start * Clip.RATE), Math.round((c.start + span(c)) * Clip.RATE)));
-  Music.own(async () => c.data); save();
+  halt(); const c = state.clip, me = turn, weigh = d => say('clip-msg', `Đã xong. Nhạc dài ${clock(span(c))}, nặng ${(d.length / 1048576).toFixed(1).replace('.', ',')} MB.`); c.data = null;
+  // MP3 ngắn thì cắt thẳng từ tệp gốc, không nén lại
+  if (c.mp3 && span(c) <= Clip.SECONDS + 1) { const d = Clip.cutMp3(c.mp3.bytes, c.mp3.all, c.start, span(c)); if (d.length <= Clip.MAX_CLIP && Clip.kind(d)) c.data = d; }
+  if (c.data) { c.ready = Promise.resolve(c.data); weigh(c.data); } else {
+    const tell = p => { if (me === turn) say('clip-msg', `Đang nén nhạc… ${Math.round(p * 100)}%`); };
+    tell(0); c.ready = squeeze(c, tell).then(d => { if (me === turn) { c.data = d; weigh(d); } return d; });
+    c.ready.catch(() => { if (me === turn) say('clip-msg', 'Chưa nén được bài này. Hãy thử chọn một đoạn ngắn hơn.'); });
+  }
+  Music.own(async () => ({ parts: [await c.ready] })); save();
 }
 // Biết độ dài trước khi giải mã, vì giải mã cả bài rất dài sẽ làm điện thoại hết bộ nhớ
 const lengthOf = file => new Promise(done => {
@@ -219,40 +247,42 @@ const lengthOf = file => new Promise(done => {
 });
 async function readMusic(file) {
   if (file.size > 30 * 1024 * 1024) throw new Error('Tệp này nặng quá 30 MB. Hãy chọn tệp nhẹ hơn.');
-  Clip ??= await import('/clip.js');
+  [Clip, Song] = await Promise.all([import('/clip.js'), import('/song.js')]);
   const bytes = new Uint8Array(await file.arrayBuffer()), all = Clip.frames(bytes), long = all ? all.length * all[0].sec : await lengthOf(file);
   if (long > 600 || (!(long > 0) && file.size > 10 * 1024 * 1024)) throw new Error('Bài này dài quá 10 phút. Hãy chọn bài ngắn hơn.');
   const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   let b;
   try { b = await new Off(1, 1, Clip.RATE).decodeAudioData(bytes.slice().buffer); } catch { throw new Error('Không đọc được tệp này. Hãy chọn tệp nhạc MP3, M4A hoặc WAV.'); }
   if (b.duration < 3) throw new Error('Đoạn nhạc này ngắn quá. Hãy chọn bài dài hơn 3 giây.');
-  const rest = () => new Promise(r => setTimeout(r)), n = b.numberOfChannels, mono = new Float32Array(b.length), many = 160, peaks = new Array(many).fill(0);
-  for (let k = 0; k < n; k++) { const d = b.getChannelData(k); for (let i = 0; i < d.length; i++) mono[i] += d[i] / n; await rest(); }
-  for (let i = 0; i < mono.length; i++) { const k = Math.floor(i / mono.length * many), v = Math.abs(mono[i]); if (v > peaks[k]) peaks[k] = v; }
+  const rest = () => new Promise(r => setTimeout(r)), n = Math.min(2, b.numberOfChannels), parts = [], many = 160, peaks = new Array(many).fill(0);
+  for (let c = 0; c < n; c++) { const d = b.getChannelData(c); parts.push(d); for (let i = 0; i < d.length; i++) { const k = Math.floor(i / d.length * many), v = Math.abs(d[i]); if (v > peaks[k]) peaks[k] = v; } await rest(); }
   const top = Math.max(...peaks); if (top < .001) throw new Error('Tệp này không có tiếng. Hãy chọn bài khác.');
-  return { total: b.duration, peaks: peaks.map(p => p / top), mono, start: 0, mp3: all && Math.abs(long - b.duration) < 1 ? { bytes, all } : null };
+  return { total: b.duration, peaks: peaks.map(p => p / top), parts, start: 0, sec: Math.min(90, Math.floor(b.duration / 5) * 5 || 5), whole: b.duration <= Song.LONGEST, mp3: all && Math.abs(long - b.duration) < 1 ? { bytes, all } : null };
 }
 $('clip-file').onchange = async () => {
   const file = $('clip-file').files[0]; $('clip-file').value = '';
   if (!file) return;
-  listen(false); say('clip-msg', 'Đang đọc bài nhạc…');
+  listen(false); halt(); say('clip-msg', 'Đang đọc bài nhạc…');
   await new Promise(r => setTimeout(r, 30));
   try {
     state.clip = await readMusic(file); state.music = 'rieng'; cutClip(); drawClip(); mark(); listen(false);
-    say('clip-msg', 'Đã xong. Kéo để chọn đoạn, rồi bấm "Nghe thử".');
     $('clip-tools').scrollIntoView({ block: 'nearest' });
-  } catch (e) { say('clip-msg', e.message); }
+  } catch (e) { say('clip-msg', e.message); if (state.clip && !state.clip.data) { cutClip(); say('clip-msg', e.message); } }
 };
-const moveClip = s => {
-  const c = state.clip; c.start = Math.max(0, Math.min(Math.floor(c.total - span(c)), Math.round(s))); drawClip();
-  clearTimeout(later); later = setTimeout(() => { if (state.clip !== c) return; cutClip(); if (hearing) listen(true); }, 250);
+const moveClip = (s, set = {}) => {
+  const c = Object.assign(state.clip, set); halt(); c.data = null; c.start = Math.max(0, Math.min(Math.floor(c.total - span(c)), Math.round(s))); drawClip();
+  // chưa nén xong mà đã bấm lấy link thì chờ lần nén sắp tới
+  c.ready = new Promise((done, fail) => { later = setTimeout(() => { cutClip(); c.ready.then(done, fail); if (hearing) listen(true); }, 350); }); c.ready.catch(() => {});
 };
 $('clip-start').oninput = () => moveClip(+$('clip-start').value);
+$('clip-sec').oninput = () => moveClip(state.clip.start, { sec: +$('clip-sec').value });
+$('clip-whole').onclick = () => moveClip(0, { whole: true });
+$('clip-some').onclick = () => { if (state.clip.whole) moveClip(state.clip.start, { whole: false }); };
 $('clip-wave').onpointerdown = $('clip-wave').onpointermove = e => {
   if (e.type === 'pointerdown') { try { e.target.setPointerCapture(e.pointerId); } catch {} } else if (!e.buttons) return;
-  const r = e.target.getBoundingClientRect(), c = state.clip; moveClip((e.clientX - r.left) / r.width * c.total - span(c) / 2);
+  const r = e.target.getBoundingClientRect(), c = state.clip; if (!c.whole) moveClip((e.clientX - r.left) / r.width * c.total - span(c) / 2);
 };
-$('clip-drop').onclick = () => { delete state.clip; state.music = 'khong'; Music.own(null); drawClip(); mark(); listen(false); save(); say('clip-msg', ''); $('clip-file').focus(); };
+$('clip-drop').onclick = () => { halt(); delete state.clip; state.music = 'khong'; Music.own(null); drawClip(); mark(); listen(false); save(); say('clip-msg', ''); $('clip-file').focus(); };
 drawClip(); listen(false);
 if (lost.music) say('clip-msg', 'Tải lại trang làm mất bài nhạc của bạn. Hãy chọn lại bài.');
 mark(); refresh();

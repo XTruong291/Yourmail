@@ -66,7 +66,10 @@ get.onclick = async () => {
     if (images.length || rest.memories.length || rest.music === 'rieng') {
       data = new FormData(); data.append('letter', JSON.stringify(letter));
       for (const [kind, img] of images) data.append(kind, await Photo.pack(img), kind + '.jpg');
-      if (rest.music === 'rieng') data.append('music', new Blob([rest.clip.data]), 'nhac');
+      if (rest.music === 'rieng') {
+        if (!rest.clip.data) msg.textContent = 'Đang nén nhạc…';
+        data.append('music', new Blob([await rest.clip.ready]), 'nhac'); msg.textContent = 'Đang tạo link…';
+      }
       for (const [i, m] of rest.memories.entries()) data.append('memory' + i, await Photo.pack(m.img, 250 * 1024), `memory${i}.jpg`);
     }
     const { link } = await api('', data);
