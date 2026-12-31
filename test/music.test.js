@@ -30,12 +30,12 @@ test('cắt MP3 bỏ thẻ tên bài và ảnh bìa', () => {
   assert.equal(kind(cut), 'audio/mpeg'); assert.ok(cut.length <= MAX_CLIP && cut.length / 417 * all[0].sec > SECONDS - .1);
   assert.equal(frames(wav()), null); assert.equal(kind(file), null);
 });
-test('nhạc riêng: chỉ nghe được khi thư đã bóc và chưa thu hồi', async () => {
+test('nhạc riêng: có link là nghe được từ lúc chưa bóc, thu hồi thì hết', async () => {
   const s = setup(), clip = wav(2), r = await send(s, [['music', clip]]);
   assert.equal(r.status, 201);
   const { id } = await r.json();
-  assert.equal((await hear(s, id)).status, 404); assert.equal((await hear(s, id, await sign({ sub: 'uid-2' }))).status, 404);
-  assert.equal((await hear(s, id, await sign())).status, 200);
+  assert.equal((await hear(s, id)).status, 200); assert.equal(s.rows('letters')[0].opened_at, null);
+  assert.deepEqual((await (await s.call('GET', '/api/letters/' + id)).json()).music, { parts: 1, size: clip.length });
   assert.deepEqual(await (await s.call('POST', `/api/letters/${id}/open`)).json(), { body: 'Chào', music: { parts: 1, size: clip.length } });
   const got = await hear(s, id);
   assert.deepEqual(new Uint8Array(await got.arrayBuffer()), clip);
@@ -111,7 +111,7 @@ test('một phần lưu hỏng thì không phần nào được lưu; trần tí
 test('đoạn nhạc của thư gửi từ bản 2.10 vẫn nghe được', async () => {
   const s = setup(), clip = wav(2), { id } = await (await send(s, [['music', clip]])).json();
   s.db.exec('INSERT INTO letter_music SELECT letter_id, type, size, data FROM letter_music_parts; DELETE FROM letter_music_parts');
-  assert.equal((await s.call('GET', `/api/letters/${id}/music`)).status, 404);
+  assert.equal((await s.call('GET', `/api/letters/${id}/music`)).status, 200); assert.equal((await (await s.call('GET', `/api/letters/${id}`)).json()).music, true); assert.equal(s.rows('letters')[0].opened_at, null);
   assert.deepEqual(await (await s.call('POST', `/api/letters/${id}/open`)).json(), { body: 'Chào', music: true });
   assert.deepEqual(new Uint8Array(await (await s.call('GET', `/api/letters/${id}/music`)).arrayBuffer()), clip);
 });

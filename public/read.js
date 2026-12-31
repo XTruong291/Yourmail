@@ -1,11 +1,9 @@
-(window.built ??= []).push('2.14');
+(window.built ??= []).push('2.14.1');
 // Trang người nhận mở thư. Nội dung chỉ được tải khi người đọc bóc thư.
 {
 const $ = id => document.getElementById(id);
 const url = '/api/letters/' + encodeURIComponent(location.pathname.split('/')[2] || '-');
 const state = { to: '', from: '', body: '', color: 'cham', ...Paper.DEFAULTS };
-let gotClip = null;
-const ownClip = new Promise(r => { gotClip = r; });
 let scene = null, opened = false, pending = null;
 
 // Chỉ tải Firebase nếu trình duyệt này từng đăng nhập, để người viết tự xem thư không bị tính là đã mở
@@ -17,7 +15,7 @@ const owner = signedIn
 const giveUp = ms => new Promise(r => setTimeout(r, ms));
 
 const gone = () => {
-  document.title = 'Lá thư này không còn nữa'; Music.stop(); Music.quiet();
+  document.title = 'Lá thư này không còn nữa'; state.music = 'khong'; cover(false); Music.stop(); Music.quiet();
   for (const id of ['scene', 'top', 'dock']) $(id).hidden = true;
   if ($('sheet').open) $('sheet').close();
   $('gone').hidden = false;
@@ -30,10 +28,10 @@ const picture = async blob => {
 };
 
 // Tải lần lượt từng phần nhạc; hỏng thì thử lại một lần, vẫn hỏng thì phần đó là null
-const tracks = (music, token) => {
+const tracks = music => {
   const get = async path => {
     for (const wait of [1500, 0]) {
-      try { const p = await fetch(url + path, { headers: token ? { Authorization: 'Bearer ' + token } : {} }); if (p.ok) return new Uint8Array(await p.arrayBuffer()); } catch {}
+      try { const p = await fetch(url + path); if (p.ok) return new Uint8Array(await p.arrayBuffer()); } catch {}
       await giveUp(wait);
     }
     return null;
@@ -69,8 +67,6 @@ async function load() {
         .then(async r => { if (!r.ok) throw new Error('HTTP ' + r.status); return new Uint8Array(await r.arrayBuffer()); }).catch(e => { bytes = null; throw e; });
       return { ...m, ...(m.voice && { voice: { ...m.voice, load } }), id: i, img: await picture(await p.blob()) };
     }));
-    // Nhạc riêng tải sau, không bắt người đọc phải chờ; hỏng thì thư vẫn đọc được
-    if (letter.music) gotClip(tracks(letter.music, token));
     state.body = letter.body;
     opened = true; hint(scene ? before : ''); scene?.repaint();
     return true;
@@ -89,14 +85,27 @@ $('s-close').onclick = () => $('sheet').close();
 $('sheet').addEventListener('close', () => Music.quiet());
 
 // ---------- Nhạc nền ----------
-// Chỉ phát từ lần chạm đầu tiên vào phong bì. Người nhận tắt thì lần sau vẫn tắt.
+// Thử phát ngay khi mở link. Điện thoại chặn tiếng tới lần chạm đầu tiên, nên nhạc được chuẩn bị sẵn và vang lên ở lần chạm đó,
+// chạm chỗ nào cũng được. Người nhận tắt thì lần sau vẫn tắt.
 let muted = false;
 try { muted = localStorage.getItem('yourmail-muted') === '1'; } catch {}
 const tune = () => { if (!muted && state.music !== 'khong') Music.play(state.music); };
-for (const id of ['scene', 'next', 'read']) $(id).addEventListener(id === 'scene' ? 'pointerup' : 'click', tune);
-const showMusic = () => { $('music').hidden = state.music === 'khong'; $('music').textContent = muted ? 'Bật nhạc' : 'Tắt nhạc'; };
+for (const type of ['pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(type, e => { if (!$('music').contains(e.target)) tune(); }, { capture: true, passive: true });
+const sounding = () => !muted && Music.state === 'running';
+const showMusic = () => { $('music').hidden = state.music === 'khong'; $('music').textContent = sounding() ? 'Tắt nhạc' : 'Bật nhạc'; };
+// Trình duyệt còn chặn tiếng thì che nhẹ màn hình để lần chạm đầu tiên đến sớm; lần chạm đó chỉ bật nhạc, phong bì vẫn đóng
+const cover = on => {
+  if (on === document.body.classList.contains('covered')) return;
+  document.body.classList.toggle('covered', on);
+  if (on) { $('cover').hidden = false; $('cover').focus({ preventScroll: true }); return; }
+  const had = document.activeElement === $('cover');
+  $('cover').classList.add('off'); setTimeout(() => { $('cover').hidden = true; }, 420);
+  if (had) (scene ? $('next') : $('read')).focus({ preventScroll: true });
+};
+$('cover').onclick = () => cover(false);
+Music.watch(() => { showMusic(); if (Music.state === 'running') cover(false); });
 $('music').onclick = () => {
-  muted = !muted; muted ? Music.stop() : tune(); showMusic();
+  muted = sounding(); muted ? Music.stop() : tune(); showMusic();
   try { localStorage.setItem('yourmail-muted', muted ? '1' : '0'); } catch {}
 };
 
@@ -114,10 +123,12 @@ async function begin() {
     return;
   }
   $('title').textContent = `${letter.to || 'Bạn'} có một lá thư`;
-  const { style, ...rest } = letter;
+  const { style, music, ...rest } = letter;
   Object.assign(state, rest, style, { to: letter.to || 'bạn' });
   dressPage(state); showMusic();
-  if (state.music === 'rieng') Music.own(() => ownClip); // chỉ có sau khi bóc thư
+  if (music) { let got = null; Music.own(async () => got ??= tracks(music)); }
+  tune();
+  if (!muted && state.music !== 'khong' && Music.state) setTimeout(() => { if (!sounding() && !muted) cover(true); }, 250);
   try { scene = startScene(state, unlock); } catch (e) { console.error(e); }
   if (!scene) {
     $('scene').hidden = true; $('next').hidden = true; $('read').hidden = false;

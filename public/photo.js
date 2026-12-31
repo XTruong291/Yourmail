@@ -1,4 +1,4 @@
-(window.built ??= []).push('2.14');
+(window.built ??= []).push('2.14.1');
 // Xử lý ảnh ngay trên máy người viết: đọc tệp, cắt phẳng tờ giấy, tách nét mực, nén lại.
 // Ảnh gửi đi luôn được vẽ lại từ đầu nên không còn thông tin vị trí của ảnh gốc.
 const Photo = (() => {

@@ -256,13 +256,22 @@ export async function remove(env, id, user) {
   return { deleted: true };
 }
 
+// Nhạc riêng: {parts, size}, còn thư từ bản 2.10 thì là true
+const songOf = (music, old) => (music[0].parts ? { music: music[0] } : old.length ? { music: true } : {});
+const songQueries = (env, id) => [
+  env.DB.prepare('SELECT count(*) AS parts, sum(size) AS size FROM letter_music_parts WHERE letter_id = ?1').bind(id),
+  env.DB.prepare('SELECT 1 FROM letter_music WHERE letter_id = ?1').bind(id),
+];
+const song = async (env, id) => songOf(...(await env.DB.batch(songQueries(env, id))).map(r => r.results));
+
 export async function envelope(env, id) {
   const row = await env.DB.prepare(
     `SELECT sender_name AS "from", recipient_name AS "to", envelope_color AS color, style
      FROM letters WHERE id = ?1 AND status = 'sent'`
   ).bind(id).first();
   if (!row) throw new HttpError(404, 'not_found');
-  return { ...row, style: JSON.parse(row.style) };
+  const style = JSON.parse(row.style);
+  return { ...row, style, ...(style?.music === 'rieng' && await song(env, id)) };
 }
 
 // uid là Firebase uid nếu người mở có đăng nhập. Người viết tự xem lại thì không tính là đã mở.
@@ -277,15 +286,15 @@ export async function open(env, id, uid) {
   const [images, memories, music, old, voices] = await env.DB.batch([
     env.DB.prepare('SELECT kind FROM letter_images WHERE letter_id = ?1').bind(id),
     env.DB.prepare('SELECT frame, caption FROM letter_memories WHERE letter_id = ?1 ORDER BY slot').bind(id),
-    env.DB.prepare('SELECT count(*) AS parts, sum(size) AS size FROM letter_music_parts WHERE letter_id = ?1').bind(id),
-    env.DB.prepare('SELECT 1 FROM letter_music WHERE letter_id = ?1').bind(id),
+    ...songQueries(env, id),
     env.DB.prepare('SELECT slot, seconds, bars FROM letter_voices WHERE letter_id = ?1').bind(id),
   ]).then(all => all.map(r => r.results));
   for (const { slot, ...voice } of voices) if (memories[slot]) memories[slot].voice = voice;
-  return { ...row, ...(images.length && { images: images.map(r => r.kind) }), ...(memories.length && { memories }), ...(music[0].parts ? { music: music[0] } : old.length && { music: true }) };
+  return { ...row, ...(images.length && { images: images.map(r => r.kind) }), ...(memories.length && { memories }), ...songOf(music, old) };
 }
 
-// Ảnh và nhạc theo đúng luật của nội dung: chỉ xem được khi thư đã bóc, hoặc là người viết, và thư chưa bị thu hồi
+// Ảnh và voice theo đúng luật của nội dung: chỉ xem được khi thư đã bóc, hoặc là người viết, và thư chưa bị thu hồi.
+// Nhạc thì có link là nghe được, vì nhạc vang lên từ lúc phong bì còn dán.
 export async function image(env, id, kind, uid) {
   // music là đoạn nhạc của thư gửi từ bản 2.10, music/0, music/1... là các phần nhạc sau này
   const [table, where, key] = kind === 'music' ? ['letter_music', '?2 IS NULL', null] : kind.startsWith('music/') ? ['letter_music_parts', 'i.part = ?2', +kind.at(-1)]
@@ -293,7 +302,7 @@ export async function image(env, id, kind, uid) {
   const row = await env.DB.prepare(
     `SELECT i.type, i.data FROM ${table} i JOIN letters l ON l.id = i.letter_id
      WHERE l.id = ?1 AND ${where} AND l.status = 'sent'
-       AND (l.opened_at IS NOT NULL OR l.user_id = (SELECT id FROM users WHERE firebase_uid = ?3))`
+       AND (${kind.startsWith('music') ? '1' : '0'} OR l.opened_at IS NOT NULL OR l.user_id = (SELECT id FROM users WHERE firebase_uid = ?3))`
   ).bind(id, key, uid ?? null).first();
   if (!row) throw new HttpError(404, 'not_found');
   return new Response(fromBase64(row.data), { headers: {
