@@ -1,4 +1,4 @@
-(window.built ??= []).push('2.12');
+(window.built ??= []).push('2.12.1');
 {
 // ---------- Cảnh 3D ----------
 // Đổi màu nền và màu chữ của trang theo phông nền đang chọn
@@ -403,7 +403,7 @@ function startScene(state, unlock) {
   const baseYaw = p => PI * (1 - ease(clamp(p)));
 
   const pose = () => {
-    const crack = clamp(P - 1), flap = clamp(P - 2), rise = ease(clamp(P - 3)), u = clamp(P - 4);
+    const crack = clamp(P - 1), flap = max(clamp(P - 2), .07 * ease(clamp(P * 4 - 7))), rise = ease(clamp(P - 3)), u = clamp(P - 4);
     const idle = calm.matches || drag ? 0 : 1, rest = 1 - ease(clamp(P - 1));
     root.rotation.y = baseYaw(P) + yaw + rest * (-.3 * (1 - ease(clamp(P))) + .16 * ease(clamp(P)) + idle * .05 * sin(clock * .8));
     root.rotation.x = pitch + rest * -.06;
@@ -518,7 +518,8 @@ function startScene(state, unlock) {
   // ---------- Các bước ----------
   const STEP = {
     0: ['Kéo để xoay phong bì, hoặc lật mặt sau để mở.', 'Lật phong bì', 1],
-    1: ['Chạm vào dấu sáp để bóc thư.', 'Bóc dấu sáp', 3],
+    1: ['Chạm vào dấu sáp để bóc thư.', 'Bóc dấu sáp', 2],
+    2: ['Vuốt lên để mở nắp phong bì.', 'Mở nắp', 3],
     3: ['Vuốt lên để rút lá thư.', 'Rút thư ra', 5],
     5: ['', 'Gấp thư lại', 0],
   };
@@ -541,11 +542,9 @@ function startScene(state, unlock) {
     keep(aim); dirty = true;
   };
   // jump: tới thẳng gần mặt cần xem, không diễn lại cả quá trình mở thư
-  let queue = [], rest = 0;
   // Máy tắt chuyển động: cảnh đổi ngay, chỉ mờ rồi hiện trong chốc lát
   const blink = () => { if (calm.matches) canvas.animate?.([{ opacity: 0 }, { opacity: 1 }], 220); };
-  const go = async (n, jump, auto) => {
-    if (!auto) queue = [];
+  const go = async (n, jump) => {
     album = false; over = -1;
     if (n !== goal) { unzoom(); blink(); }
     if (n > 1 && unlock && !(await unlock())) return;
@@ -556,8 +555,8 @@ function startScene(state, unlock) {
     if (jump && abs(n - P) > 1) P = n > 1 ? n - 1 : 1;
     goal = n; label(); if (calm.matches) P = n; dirty = true;
   };
-  // Diễn lại từ đầu cho người viết xem thử
-  const play = () => { go(0); found = false; P = yaw = pitch = 0; boom = -1; queue = [1, 3, 5]; rest = .5; dirty = true; };
+  // Trả phong bì về lúc chưa mở, để người viết tự mở thử như người nhận
+  const play = () => { go(0); found = false; P = yaw = pitch = 0; boom = -1; dirty = true; label(); };
   // Đưa tấm thứ i lại gần
   const show = i => {
     if (goal !== 5 || !state.memories?.length) return;
@@ -573,7 +572,9 @@ function startScene(state, unlock) {
     if (d) { e.preventDefault(); show(gaze + d); }
     else if (e.key === 'Escape') shut();
   });
-  $('next').onclick = () => album ? shut() : go((STEP[goal] || STEP[1])[2]);
+  // Đang diễn dở một bước thì chưa nhận bước sau, để chạm nhanh cũng không bỏ qua bước nào
+  const settled = () => goal === 5 || P > goal - .1;
+  $('next').onclick = () => { if (album) shut(); else if (settled()) go((STEP[goal] || STEP[1])[2]); };
 
   // ---------- Kéo, chạm, vuốt ----------
   const ray = new T.Raycaster(), pt = new T.Vector2();
@@ -620,12 +621,12 @@ function startScene(state, unlock) {
     if (fingers.size === 2) {
       // ngón thứ hai chạm xuống: thôi xoay, chuyển sang phóng
       const d = drag, m = span(); drag = null; vYaw = 0;
-      if (d?.moved) d.pull ? go(3) : settle();
+      if (d?.moved) d.pull ? go(d.pull) : settle();
       Object.assign(aim, now);
       pinch = { bx: now.x + m.x * now.s, by: now.y + m.y * now.s, d: m.d, z: 1 / now.s };
       return;
     }
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, moved: false, pull: goal === 3 && P >= 3 };
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, moved: false, pull: (goal === 2 || goal === 3) && P === goal ? goal : 0 };
     vYaw = 0;
   });
   canvas.addEventListener('pointermove', e => {
@@ -642,7 +643,7 @@ function startScene(state, unlock) {
     // thư đã mở và đang phóng to: kéo để di chuyển trên trang giấy
     if (reading() && aim.s < .99) { aim.x -= dx * aim.s; aim.y -= dy * aim.s; keep(aim); Object.assign(now, aim); dirty = true; return; }
     if (album) { drag.dx = e.clientX - drag.x0; return; }
-    if (drag.pull) P = 3 + clamp((drag.y0 - e.clientY) / (view.h * .32));
+    if (drag.pull) P = drag.pull + clamp((drag.y0 - e.clientY) / (view.h * .32));
     else pitch = clamp(pitch + dy * .004, -.5, .5);
     const f = P > 1 ? .003 : .009;
     yaw += dx * f; vYaw = dx * f * 60;
@@ -665,7 +666,7 @@ function startScene(state, unlock) {
     const i = d.moved || e.type !== 'pointerup' ? -1 : printAt(e);
     if (i >= 0) { tap.t = -1e9; show(i); return; }
     if (d.moved) {
-      if (d.pull) go(P > 3.28 ? 5 : 3);
+      if (d.pull) go(P > d.pull + .28 ? STEP[d.pull][2] : d.pull);
       else if (P <= 1 && goal <= 1) { yaw += clamp(vYaw * .16, -.6, .6); settle(); }
     } else if (e.type === 'pointerup' && quill.uPen.value > 0) showAll();
     else if (e.type === 'pointerup') {
@@ -674,9 +675,9 @@ function startScene(state, unlock) {
       tap = { t: -1e9, x: e.clientX, y: e.clientY };
       settle();
       const what = pick(e);
-      if (what === 'seal') go(3);
+      if (what === 'seal') go(2);
       else if (what === 'env' && goal === 0) go(1);
-      else if (what === 'env' && goal === 3) { if (P > 2.9) go(5); }
+      else if (what === 'env' && (goal === 2 || goal === 3)) { if (settled()) go(STEP[goal][2]); }
       else if (twice) zoomAt(e.clientX, e.clientY, abs(aim.s - 1) > .01 ? 1 : 2.2);
       else tap.t = e.timeStamp;
     }
@@ -701,7 +702,7 @@ function startScene(state, unlock) {
       const was = P;
       P = back ? max(goal, P - v) : min(goal, P + v); moving = true;
       if (paperBits && was < 1.3 && P >= 1.3 && !calm.matches) boom = clock;
-    } else if (queue.length && P === goal && (rest -= dt) < 0) { rest = .45; go(queue.shift(), false, true); }
+    }
     if (paperBits && boom >= 0) { if (clock - boom < 2.4) moving = true; else boom = -1; }
     if (quill.uPen.value >= 0 && P > 4.9) {
       quill.uPen.value += dt * penEnd / penTime; moving = true;

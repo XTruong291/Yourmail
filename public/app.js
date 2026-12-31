@@ -1,4 +1,4 @@
-(window.built ??= []).push('2.12');
+(window.built ??= []).push('2.12.1');
 {
 const $ = id => document.getElementById(id);
 const KEY = 'phong-bi-3d';
@@ -322,10 +322,10 @@ const panel = open => {
   listen(false);
   if (!open) { scene3d?.go(0); $('edit').focus(); }
 };
-$('edit').onclick = () => panel(true);
+$('edit').onclick = () => { panel(true); $('edit').textContent = 'Viết thư'; };
 $('close').onclick = () => { if (skip) { skip = false; return; } panel(false); };
 $('try').hidden = !scene3d;
-$('try').onclick = () => { panel(false); scene3d.play(); if (state.music !== 'khong') Music.play(state.music); $('next').focus(); };
+$('try').onclick = () => { panel(false); $('edit').textContent = 'Quay lại viết thư'; scene3d.play(); if (state.music !== 'khong') Music.play(state.music); $('next').focus(); };
 
 // ---------- Bảng trên điện thoại: kéo để đổi chiều cao, và chế độ gõ khi bàn phím mở ----------
 const sheet = $('panel'), SIZES = [.36, .56, .9], narrow = matchMedia('(max-width:720px)'), vv = window.visualViewport;
