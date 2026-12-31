@@ -56,6 +56,7 @@ export function createApp(verify = createVerifier()) {
     }],
     [`/api/letters/${ID}`, { GET: async (env, rq, id) => json(await letters.envelope(env, id)) }],
     [`/api/letters/${ID}/revoke`, { POST: async (env, rq, id) => json(await letters.revoke(env, id, await signedIn(env, rq))) }],
+    [`/api/letters/${ID}/delete`, { POST: async (env, rq, id) => json(await letters.remove(env, id, await signedIn(env, rq))) }],
     [`/api/letters/${ID}/open`, {
       POST: async (env, rq, id) => {
         // Token hỏng hay thiếu thì coi như khách, người nhận vẫn phải đọc được thư

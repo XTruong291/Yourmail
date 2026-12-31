@@ -1,4 +1,4 @@
-:root{--v:2.11;--wall:#f2b430;--ink:#14303d;--paper:#fffdf6;--red:#c4281c;--on:var(--ink)}
+:root{--v:2.12;--wall:#f2b430;--ink:#14303d;--paper:#fffdf6;--red:#c4281c;--on:var(--ink)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%}
@@ -170,3 +170,4 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--ink)}
 #clip-msg{margin-top:8px}
 #clip-tools+.note{margin-top:10px}
 #hint.chip{width:fit-content;margin-inline:auto;padding:4px 12px;border-radius:6px;background:#fffdf5}
+@media(max-width:480px){#sent-list .row{gap:8px}#sent-list button{padding:0 12px}}

@@ -171,17 +171,33 @@ export async function create(env, request, user) {
 export async function list(env, request, user) {
   const { results } = await env.DB.prepare(
     `SELECT id, recipient_name AS "to", created_at, opened_at, status FROM letters
-     WHERE user_id = ?1 ORDER BY created_at DESC, rowid DESC LIMIT 50`
+     WHERE user_id = ?1 AND deleted_at IS NULL ORDER BY created_at DESC, rowid DESC LIMIT 50`
   ).bind(user.id).all();
   return { letters: results.map(l => ({ ...l, link: link(request, l.id) })) };
 }
 
 export async function revoke(env, id, user) {
   const row = await env.DB.prepare(
-    `UPDATE letters SET status = 'revoked' WHERE id = ?1 AND user_id = ?2 RETURNING status`
+    `UPDATE letters SET status = 'revoked' WHERE id = ?1 AND user_id = ?2 AND deleted_at IS NULL RETURNING status`
   ).bind(id, user.id).first();
   if (!row) throw new HttpError(404, 'not_found');
   return row;
+}
+
+// Xóa hẳn: ảnh, nhạc và mọi chữ của thư mất ngay trong một giao dịch, nên chỗ chứa được trả lại.
+// Giữ một dòng trống để giới hạn số thư mỗi ngày vẫn tính thư này.
+export async function remove(env, id, user) {
+  const [{ results: [row] }] = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE letters SET status = 'revoked', deleted_at = ?3, sender_name = '', recipient_name = '', body = '', envelope_color = '', style = NULL, opened_at = NULL
+       WHERE id = ?1 AND user_id = ?2 AND deleted_at IS NULL RETURNING id`
+    ).bind(id, user.id, Date.now()),
+    ...['letter_images', 'letter_memories', 'letter_music', 'letter_music_parts'].map(table => env.DB.prepare(
+      `DELETE FROM ${table} WHERE letter_id = ?1 AND EXISTS (SELECT 1 FROM letters WHERE id = ?1 AND user_id = ?2 AND deleted_at IS NOT NULL)`
+    ).bind(id, user.id)),
+  ]);
+  if (!row) throw new HttpError(404, 'not_found');
+  return { deleted: true };
 }
 
 export async function envelope(env, id) {

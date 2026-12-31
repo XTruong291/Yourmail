@@ -100,25 +100,34 @@ const time = ms => new Date(ms).toLocaleString('vi-VN', { dateStyle: 'short', ti
 function item(l) {
   const li = el('li'), when = el('p', '', 'when'), row = el('div', '', 'row');
   li.append(el('p', 'Gửi ' + (l.to || 'bạn'), 'who'), when, row);
-  const draw = asking => {
+  // asking: '' là bình thường, 'revoke' hay 'delete' là đang hỏi lại
+  const draw = (asking = '') => {
     const state = l.status === 'revoked' ? 'Đã thu hồi' : l.opened_at ? 'Đã mở ' + time(l.opened_at) : 'Chưa mở';
-    when.textContent = asking ? 'Thu hồi thư này? Link sẽ không mở được nữa.' : `Tạo ${time(l.created_at)}. ${state}.`;
+    when.textContent = asking === 'delete' ? 'Xóa hẳn thư này? Link sẽ không mở được nữa, chữ, ảnh và nhạc trong thư đều mất. Không thể lấy lại.' : asking ? 'Thu hồi thư này? Link sẽ không mở được nữa.' : `Tạo ${time(l.created_at)}. ${state}.`;
     row.replaceChildren();
-    if (l.status === 'revoked') return;
     if (asking) {
-      const yes = el('button', 'Thu hồi'), no = el('button', 'Giữ lại', 'line');
-      no.onclick = () => { draw(); row.lastChild.focus(); };
+      const yes = el('button', asking === 'delete' ? 'Xóa hẳn' : 'Thu hồi'), no = el('button', 'Giữ lại', 'line');
+      no.onclick = () => { draw(); (asking === 'delete' ? row.lastChild : row.children[1]).focus(); };
       yes.onclick = async () => {
         yes.disabled = no.disabled = true;
+        $('sent-msg').textContent = '';
+        if (asking === 'delete') {
+          try {
+            await api(`/${l.id}/delete`, null); li.remove(); $('sent-msg').textContent = 'Đã xóa hẳn thư.'; $('sent-close').focus();
+            if ($('link').value === l.link) { $('link').value = ''; idle(); }
+          } catch (e) { draw(); $('sent-msg').textContent = e.message; }
+          return;
+        }
         try { await api(`/${l.id}/revoke`, null); l.status = 'revoked'; draw(); $('sent-close').focus(); }
         catch (e) { draw(); $('sent-msg').textContent = e.message; }
       };
       row.append(yes, no); no.focus();
     } else {
-      const c = el('button', 'Sao chép'), r = el('button', 'Thu hồi', 'line');
+      const c = el('button', 'Sao chép'), r = el('button', 'Thu hồi', 'line'), d = el('button', 'Xóa hẳn', 'line');
       c.onclick = async () => { if (!await copy(l.link, c)) $('sent-msg').textContent = 'Trình duyệt không cho chép. Link: ' + l.link; };
-      r.onclick = () => draw(true);
-      row.append(c, r);
+      r.onclick = () => draw('revoke');
+      d.onclick = () => draw('delete');
+      row.append(...(l.status === 'revoked' ? [d] : [c, r, d]));
     }
   };
   draw();
