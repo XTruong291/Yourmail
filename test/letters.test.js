@@ -113,8 +113,13 @@ test('mọi tệp giao diện cùng một số phiên bản', () => {
   const read = f => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8');
   const v = /data-v="([^"]+)"/.exec(read('index.html'))[1];
   assert.equal(/data-v="([^"]+)"/.exec(read('letter.html'))[1], v);
-  assert.equal(/--v:([^;]+);/.exec(read('style.css'))[1], v);
-  for (const f of ['paper', 'scene', 'photo', 'music', 'app', 'read']) assert.equal(/built \?\?= \[\]\)\.push\('([^']+)'\)/.exec(read(f + '.js'))[1], v, f);
+  // địa chỉ kèm số bản; auth.js thì không, vì send.js nhập nó bằng địa chỉ trần và chỉ được có một bản chạy
+  for (const f of ['index.html', 'letter.html']) {
+    const named = [...read(f).matchAll(/(?:src|href)="\/?([a-z]+\.(?:js|css))(?:\?v=([^"]+))?"/g)].filter(m => m[1] !== 'auth.js');
+    assert.ok(named.length >= 5); for (const [, name, at] of named) assert.equal(at, v, name);
+  }
+  for (const f of ['paper', 'scene', 'photo', 'music', 'app', 'read']) assert.equal(new RegExp(`built \\?\\?= \\[\\]\\)\\.${f} = '([^']+)'`).exec(read(f + '.js'))[1], v, f);
+  assert.ok(!/setTimeout\([^)]*reload/.test(read('index.html') + read('letter.html')));
 });
 
 test('nhạc nền: khớp danh sách, đủ to, không vỡ tiếng và nối vòng êm', async () => {

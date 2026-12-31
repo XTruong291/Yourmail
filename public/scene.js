@@ -1,4 +1,4 @@
-(window.built ??= []).push('2.14.1');
+(window.built ??= []).scene = '2.14.2';
 {
 // ---------- Cảnh 3D ----------
 // Đổi màu nền và màu chữ của trang theo phông nền đang chọn
@@ -305,7 +305,19 @@ function startScene(state, unlock) {
     const [col, dark] = Paper.STYLE.scene[kind].shadow;
     shade.material.color.set(col); shade.material.opacity = dark; leaf.visible = kind === 'tuong';
   };
-  const swap = (m, c, wrapIt) => { m.map?.dispose(); m.map = wrapIt ? repeat(tex(c)) : tex(c); m.needsUpdate = true; };
+  // Điện thoại chỉ cho trang một lượng bộ nhớ nhỏ cho canvas: đưa lên card màn hình xong thì bỏ ngay bản nháp.
+  // Khi card màn hình bị thu hồi rồi trả lại thì các bản này được vẽ lại từ đầu.
+  const drop2d = t => { if (t?.image) t.image.width = t.image.height = 0; };
+  const swap = (m, c, wrapIt) => {
+    m.map?.dispose();
+    const t = m.map = wrapIt ? repeat(tex(c)) : tex(c); m.needsUpdate = true;
+    gl.initTexture(t); drop2d(t); // đưa lên ngay, nên lúc bóc thư không bao giờ có nhiều bản nháp cùng lúc
+  };
+  canvas.addEventListener('webglcontextrestored', () => {
+    printed.clear(); hung = crisp = ''; ready++;
+    for (const p of prints) p.key = p.vkey = '';
+    repaint();
+  });
   // Chỉ vẽ lại mặt giấy khi thứ in trên nó đổi. Trả về true nếu vừa vẽ.
   const printed = new Map();
   const print = (m, parts, draw, wrapIt) => {

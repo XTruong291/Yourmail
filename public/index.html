@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi" data-v="2.14.1">
+<html lang="vi" data-v="2.14.2">
 <head>
 <meta charset="utf-8">
 <title>Yourmail</title>
@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&family=Playwrite+VN&family=Dancing+Script&family=Patrick+Hand&family=Mali&family=Pangolin&family=Charm&family=Sriracha&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2.14.2">
 </head>
 <body>
 <canvas id="scene" aria-hidden="true"></canvas>
@@ -278,22 +278,29 @@
 </dialog>
 
 <script src="three.min.js"></script>
-<script src="paper.js"></script>
-<script src="scene.js"></script>
-<script src="photo.js"></script>
-<script src="music.js"></script>
-<script src="app.js"></script>
+<script src="paper.js?v=2.14.2"></script>
+<script src="scene.js?v=2.14.2"></script>
+<script src="photo.js?v=2.14.2"></script>
+<script src="music.js?v=2.14.2"></script>
+<script src="app.js?v=2.14.2"></script>
 <script type="module" src="auth.js"></script>
-<script type="module" src="send.js"></script>
+<script type="module" src="send.js?v=2.14.2"></script>
 <script>
-// Ngay sau khi đưa bản mới lên, máy chủ có thể trả lẫn tệp cũ và mới trong chốc lát: đợi rồi tải lại, tối đa 6 lần
+// Địa chỉ tệp kèm số bản nên điện thoại không dùng nhầm tệp cũ. Nếu vẫn lẫn (vừa đưa bản mới lên) hoặc thiếu tệp thì tải lại ngay
+// một lần duy nhất, trước khi trang bắt đầu. Không bao giờ tải lại lúc người xem đang dùng.
 {
-  const v = document.documentElement.dataset.v, all = window.built || [], css = getComputedStyle(document.documentElement).getPropertyValue('--v').trim();
-  try {
-    const n = +sessionStorage.getItem('yourmail-reload') || 0;
-    if (all.length === 5 && all.every(x => x === v) && css === v) sessionStorage.removeItem('yourmail-reload');
-    else if (n < 6) { sessionStorage.setItem('yourmail-reload', n + 1); setTimeout(() => location.reload(), 4000); }
-  } catch {}
+  const v = document.documentElement.dataset.v;
+  let again = false;
+  if (['paper', 'scene', 'photo', 'music', 'app'].some(n => window.built?.[n] !== v)) {
+    try { again = sessionStorage.getItem('yourmail-again') !== v; if (again) sessionStorage.setItem('yourmail-again', v); } catch {}
+  }
+  const lost = typeof Paper === 'undefined' || typeof Music === 'undefined' || !window.startScene || !window.draft;
+  if (again) location.reload();
+  else if (lost) {
+    const next = document.getElementById('next');
+    document.getElementById('hint').textContent = 'Trang chưa tải đủ. Hãy kiểm tra mạng rồi bấm "Tải lại".';
+    next.textContent = 'Tải lại'; next.disabled = false; next.onclick = () => location.reload();
+  }
 }
 </script>
 </body>

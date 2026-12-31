@@ -1,4 +1,4 @@
-(window.built ??= []).push('2.14.1');
+(window.built ??= []).read = '2.14.2';
 // Trang người nhận mở thư. Nội dung chỉ được tải khi người đọc bóc thư.
 {
 const $ = id => document.getElementById(id);
@@ -136,5 +136,5 @@ async function begin() {
   }
   window.phongBi = scene;
 }
-begin();
+window.startPage = begin; // letter.html gọi khi đã đủ tệp
 }

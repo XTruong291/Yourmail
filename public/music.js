@@ -1,4 +1,4 @@
-(window.built ??= []).push('2.14.1');
+(window.built ??= []).music = '2.14.2';
 // Nhạc nền. Không có tệp ghi âm nào: máy tự tạo tiếng đàn từ các nốt dưới đây, nguồn gốc ghi ở NHAC.md.
 const Music = (() => {
   const RATE = 24000, TAU = 2 * Math.PI;
@@ -166,11 +166,12 @@ const Music = (() => {
 
   // ---------- Voice dưới ảnh ----------
   // Mỗi lúc chỉ một voice. Đang nói thì nhạc nền nhỏ lại. voice là {load, seconds, bars}, load trả về các byte.
-  let talk = null;
+  let talk = null, heardLast = null;
   const calmDown = () => { if (!talk) return; const t = talk; talk = null; try { t.source?.stop(); } catch {} bed.gain.cancelScheduledValues(0); bed.gain.setTargetAtTime(1, ctx.currentTime, .35); session(); t.change(); };
   // Phải gọi ngay trong lúc người dùng chạm. change được gọi mỗi khi trạng thái đổi; trả về false nếu không tải được.
   async function speak(voice, change = () => {}) {
     calmDown(); if (!setup()) return false;
+    if (heardLast !== voice) { if (heardLast) heardLast.sound = null; heardLast = voice; } // chỉ giữ một voice đã giải mã
     const me = talk = { voice, change, source: null, at: 0 }; wake(); change();
     try {
       if (!voice.sound) {

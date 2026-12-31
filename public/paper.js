@@ -1,4 +1,4 @@
-(window.built ??= []).push('2.14.1');
+(window.built ??= []).paper = '2.14.2';
 // Mọi hình in trên giấy đều vẽ bằng canvas: mặt trước, lá thư, hoa văn lót, tem, dấu sáp.
 const Paper = (() => {
   const SANS = '"Be Vietnam Pro",system-ui,sans-serif';
